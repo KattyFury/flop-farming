@@ -1,4 +1,4 @@
-# CLAUDE.md: arc_flop-arena
+# CLAUDE.md: floplabs-arena
 
 Project notes: `AGENTS.md` (top half = app, bottom = agent rules) and `docs/PROJECT-GUIDE.md`. State: `HANDOFF.md`.
 
@@ -13,4 +13,4 @@ Project notes: `AGENTS.md` (top half = app, bottom = agent rules) and `docs/PROJ
 - A paid FLOP call is never retried silently (a timed-out call is still charged).
 - One FLOP wallet = one session at a time: never run two things on the same FLOP wallet together.
 - Keys: `<code root>\.secrets\keys.env` only.
-- FLOP facts: `floplabs_guide/CLAUDE.md`. Check endpoints live. The Kibble agent repo was deleted (Hiếu, 2026-12-02).
+- FLOP facts: `technocore/CLAUDE.md`. Check endpoints live. `technocore/` = the former floplabs_guide repo (guide + Kibble installer, merged 2026-12-12); its install links are public.

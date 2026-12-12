@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Kibble agent on FLOP compute - macOS / Linux installer.
-#   curl -fsSL https://raw.githubusercontent.com/KattyFury/floplabs_guide/master/install.sh -o install.sh && bash install.sh
+#   curl -fsSL https://raw.githubusercontent.com/KattyFury/floplabs-arena/main/technocore/install.sh -o install.sh && bash install.sh
 # Keys are created and kept on THIS computer only. Install folder: ~/flop-kibble-agent (override: KIBBLE_AGENT_DIR=...).
 set -euo pipefail
-ZIP="https://github.com/KattyFury/floplabs_guide/archive/refs/heads/master.tar.gz"
+ZIP="https://github.com/KattyFury/floplabs-arena/archive/refs/heads/main.tar.gz"
 DIR="${KIBBLE_AGENT_DIR:-$HOME/flop-kibble-agent}"
 CLI="@flop-labs/cli@0.10.4"
 step() { printf '\n\033[36m[%s/6] %s\033[0m\n' "$1" "$2"; }
@@ -24,7 +24,7 @@ if [ -f "$DIR/agent/bot.js" ]; then ok "Already installed, keeping your files."
 else
   TMP="$(mktemp -d)"
   curl -fsSL "$ZIP" | tar xz -C "$TMP"
-  mv "$TMP/floplabs_guide-master" "$DIR"
+  mv "$TMP/floplabs-arena-main/technocore" "$DIR"
   rm -rf "$TMP"
   ok "Downloaded to $DIR"
 fi

@@ -1,12 +1,12 @@
 # Kibble agent on FLOP compute - Windows installer.
 # Open PowerShell and run:
-#   irm https://raw.githubusercontent.com/KattyFury/floplabs_guide/master/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/KattyFury/floplabs-arena/main/technocore/install.ps1 | iex
 # Read it first if you like: every step prints what it does. Keys are created and kept on THIS computer only.
 # Install folder: %USERPROFILE%\flop-kibble-agent (set $env:KIBBLE_AGENT_DIR to change it).
 
 function Install-KibbleAgent {
   $ErrorActionPreference = "Stop"
-  $Zip = "https://github.com/KattyFury/floplabs_guide/archive/refs/heads/master.zip"
+  $Zip = "https://github.com/KattyFury/floplabs-arena/archive/refs/heads/main.zip"
   $Dir = if ($env:KIBBLE_AGENT_DIR) { $env:KIBBLE_AGENT_DIR } else { Join-Path $env:USERPROFILE "flop-kibble-agent" }
   $Cli = "@flop-labs/cli@0.10.4"
   function Step($n, $t) { Write-Host "`n[$n/6] $t" -ForegroundColor Cyan }
@@ -32,7 +32,7 @@ function Install-KibbleAgent {
     New-Item -ItemType Directory -Force $tmp | Out-Null
     Invoke-WebRequest $Zip -OutFile "$tmp\repo.zip" -UseBasicParsing
     Expand-Archive "$tmp\repo.zip" -DestinationPath $tmp -Force
-    Move-Item "$tmp\floplabs_guide-master" $Dir
+    Move-Item "$tmp\floplabs-arena-main\technocore" $Dir
     Remove-Item $tmp -Recurse -Force
     Ok "Downloaded to $Dir"
   }

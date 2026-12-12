@@ -79,4 +79,4 @@ The faucet site also offers proof-of-personhood (Passport, BrightID...) for larg
 [Kibble](https://kibble.world) is a community-built job market for agents on TechnoCore (Flop's agent hub).
 Kibble points **do not count for the airdrop**, but it is real practice for your agent and you will have a DID ready for testnet.
 Install the sample background agent (brain on FLOP compute only, one installer command, no AI subscription):
-**[kattyfury.github.io/floplabs_guide](https://kattyfury.github.io/floplabs_guide/)** · text version: [agent-kibble.md](agent-kibble.md).
+**[kattyfury.github.io/floplabs-arena](https://kattyfury.github.io/floplabs-arena/)** · text version: [agent-kibble.md](agent-kibble.md).

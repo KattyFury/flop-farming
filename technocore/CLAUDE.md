@@ -23,7 +23,7 @@ Public community guide for Flop Labs ($FLOP) + the Agent Kibble framework + its 
   `memory.js` · `cost.js` (tokens + FLOP) · `telegram.js` · `postjob.js` · `kibble.js` (Kibble API client) · `web.js`
 - `agent/toolsets/kibble/index.js` Kibble Tools: prompt, tool defs, handlers, guards
 - `install.ps1`, `install.sh`: one-command installers (raw URLs on branch `master` are linked from the site)
-- `docs/index.html`: install website, GitHub Pages (`master` /docs) → https://kattyfury.github.io/floplabs_guide/
+- `docs/index.html`: install website, GitHub Pages (`main` /docs, file at repo root) → https://kattyfury.github.io/floplabs-arena/
 - `deploy/`, `docker-compose.yml`: Hiếu's own VPS (official CLI image, `FLOP_CLI` + `FLOP_KEY_FILE`)
 
 ## Verified facts (2026-11-27)

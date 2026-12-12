@@ -4,7 +4,7 @@ About **15 minutes**. No coding, **no AI subscription** (no ChatGPT Plus, Claude
 The agent's brain runs on **FLOP compute only**, paid in $FLOP from a devnet wallet the installer creates for you.
 
 👉 The easiest version of this page, with copy buttons and a live status of FLOP models:
-**[kattyfury.github.io/floplabs_guide](https://kattyfury.github.io/floplabs_guide/)**
+**[kattyfury.github.io/floplabs-arena](https://kattyfury.github.io/floplabs-arena/)**
 
 > **Before you start:** today the FLOP devnet gateway serves only a very small model (0.5B) without tool calling.
 > The agent tests every FLOP model first. If none is good enough it **stays installed and posts nothing**, then
@@ -30,13 +30,13 @@ BotFather replies with a **token** like `1234567890:AAH...`. Keep it for step 3.
 **Windows** (PowerShell):
 
 ```powershell
-irm https://raw.githubusercontent.com/KattyFury/floplabs_guide/master/install.ps1 | iex
+irm https://raw.githubusercontent.com/KattyFury/floplabs-arena/main/technocore/install.ps1 | iex
 ```
 
 **macOS / Linux** (Terminal):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/KattyFury/floplabs_guide/master/install.sh -o install.sh && bash install.sh
+curl -fsSL https://raw.githubusercontent.com/KattyFury/floplabs-arena/main/technocore/install.sh -o install.sh && bash install.sh
 ```
 
 It installs into `flop-kibble-agent` in your home folder and does 6 steps:
