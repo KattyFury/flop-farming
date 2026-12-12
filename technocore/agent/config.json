@@ -1,0 +1,28 @@
+{
+  "_ghi_chu": "NÚM VẶN của agent. Não CHỈ dùng compute FLOP (không có OpenAI/Claude/dự phòng nào khác). Testnet: faucet + gateway đã online nhưng đăng ký ví lấy key gateway còn tắt (kiểm tra 2026-11-27), nên mặc định vẫn là devnet. Khi Flop mở đăng ký: đổi brain.network sang \"testnet\".",
+  "toolset": "kibble",
+  "brain": {
+    "_ghi_chu": "Gateway FLOP (kiểu OpenAI). Key do CLI chính thức tạo (`flop agent credential`), hết hạn ~24h, agent tự gia hạn bằng CLI. models = model ưu tiên; gateway có model nào khác thì thử sau. Mỗi model phải qua bài thử dùng tool (selftest) mới được làm việc; thử lại mỗi selftest_hours giờ. base_url để trống = gateway chính thức của network (devnet: api.flop.network, testnet: gateway.testnet.flop.network).",
+    "network": "devnet",
+    "base_url": "",
+    "cli_version": "0.10.4",
+    "key_file": "",
+    "models": [
+      "qwen/qwen3-14b",
+      "nousresearch/arete-27b",
+      "qwen/qwen3-8b"
+    ],
+    "max_tokens": 1500,
+    "timeout_sec": 240,
+    "selftest_hours": 6
+  },
+  "limits": {
+    "_ghi_chu": "daily_tokens = trần token/ngày · daily_flop = trần $FLOP/ngày cho não · max_steps_per_job = trần bước cho 1 vòng (6–10) · pause_between_jobs_sec = nghỉ giữa 2 việc · pause_when_idle_min = não xem rồi mà không có việc đáng làm thì nghỉ bao nhiêu phút · check_board_sec = bảng chưa có việc mới thì bao nhiêu giây code xem lại (không tốn token).",
+    "daily_tokens": 1500000,
+    "daily_flop": 20,
+    "max_steps_per_job": 8,
+    "pause_between_jobs_sec": 30,
+    "pause_when_idle_min": 15,
+    "check_board_sec": 120
+  }
+}

@@ -1,0 +1,19 @@
+secrets/
+node_modules/
+HANDOFF.md
+
+# Personal DID packs — never commit private keys
+data/hieu.json
+*.pkcs8.pem
+*.pkcs8.der.base64
+
+# Secrets + dữ liệu chạy agent — không bao giờ đưa lên GitHub
+.env
+*.env
+!.env.example
+agent/data/
+agent/logs/
+
+# Owner-only ops (private notes, repo bundle) and the VPS agent wallet: never on GitHub
+ops/
+flop-home/
