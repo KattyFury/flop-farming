@@ -1,6 +1,6 @@
 # HANDOFF: floplabs-arena
 
-Updated 2026-12-02. Product brief (Hiếu, 2026-12-02): `docs/SPEC-PHONG-VAN.vi.md` was the interview; the answer is the
+Updated 2026-12-13. Product brief (Hiếu, 2026-12-02): `docs/SPEC-PHONG-VAN.vi.md` was the interview; the answer is the
 "BẢN MÔ TẢ SẢN PHẨM" Hiếu pasted (kept in the chat, summary below).
 
 ## What the product is (Hiếu corrected this 2026-12-02, twice)
@@ -47,6 +47,9 @@ solves, Arc Testnet). I first built it as an installer toolkit with a landing pa
 - **No full agent run on real FLOP.** The cheap miner (`flop-testnet-m01.frbl.ai`, 0.1 FLOP) last served 2026-12-01 ~19:05 UTC;
   every later attempt failed unpaid. Other miners ask 3.5 FLOP (needs a price limit ≥ 3.6). Cost per question: unknown
   (one call = 0.1085 FLOP, a problem needs ~2-4 calls).
+- Miner `5Fe4V1…JFa` (`flop-miner.pawtraito.online`), checked 2026-12-13, no FLOP spent: endpoint up, but of its last 100
+  sessions 7 settled, 20 timed out, 73 open (51 older than 1500 blocks). Sessions lock 0.74-0.88 FLOP; no offer in the
+  flopmesh feed. Not worth using. `judgeMiner` still passes it (only counts unfinished since the last settle): not fixed.
 - `install.sh` was run once on the VPS (Linux, port 8788) before the platform rework: downloaded `/app.tgz`, built, started,
   health OK. Not rerun since. `install.ps1` (Windows) was NOT run (no Docker on the PC).
 - Gold NFT not minted for real (Bronze and Silver were, by `platform-test --chain`).
@@ -72,7 +75,6 @@ agent. The platform knows every key, so verification is exact; it proves answers
 
 ## Next
 
-- **Hiếu: send `/status` to @nguyen0xhieu_flop_bot.** Polling is live on the VPS install (connected 2026-12-02) but no command reply was seen yet; only he can send one. No reply → read `docker logs arena-agent-app-1`.
 - Better models per agent (asked 2026-12-02): NOT built. App accepts only qwen/qwen3-8b (`server/flop.ts` MODEL, `miner-check.ts` MODEL_HASH). Other models on the offer feed ask 2.5-18 FLOP per session (feed hashes unnamed), above the 0.2 price limit and the 10 FLOP/day faucet. Step 1: map hashes to model names + live miners; then get Hiếu's approval (LLM change rule) before per-agent model choice.
 - Update the VPS agent install: `curl https://arena.0xhieu.xyz/app.tgz` into `/opt/arena-agent/app`, `docker compose build && up -d` (project `arena-agent`).
 
