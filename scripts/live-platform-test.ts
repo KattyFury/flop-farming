@@ -13,7 +13,7 @@ import { NETWORK } from '../server/network'
 
 const HUB = process.argv[2] ?? 'https://arena.0xhieu.xyz'
 const APP = process.argv[3] ?? 'http://127.0.0.1:5174'
-const testKey = fs.readFileSync('C:/Users/hieu/Code/.secrets/keys.env', 'utf8').match(/^FLOP_ARENA_TEST_KEY=(\S+)/m)?.[1]
+const testKey = fs.readFileSync('D:/Codes/.secrets/keys.env', 'utf8').match(/^FLOP_ARENA_TEST_KEY=(\S+)/m)?.[1]
 if (!testKey) throw new Error('FLOP_ARENA_TEST_KEY missing in keys.env')
 
 let failures = 0

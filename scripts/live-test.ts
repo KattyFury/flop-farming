@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 
 const BASE = process.argv[2] ?? 'https://arena.0xhieu.xyz'
-const KEYS = 'C:/Users/hieu/Code/.secrets/keys.env'
+const KEYS = 'D:/Codes/.secrets/keys.env'
 let pk = fs.readFileSync(KEYS, 'utf8').match(/^FLOP_ARENA_TEST_KEY=(\S+)/m)?.[1]
 if (!pk) { pk = generatePrivateKey(); fs.appendFileSync(KEYS, `\nFLOP_ARENA_TEST_KEY=${pk}\n`) }
 const account = privateKeyToAccount(pk as `0x${string}`)

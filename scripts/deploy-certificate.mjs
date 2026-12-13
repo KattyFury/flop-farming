@@ -5,7 +5,7 @@ import { createPublicClient, createWalletClient, http, parseAbi } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { arcTestnet } from 'viem/chains'
 
-const KEYS = 'C:/Users/hieu/Code/.secrets/keys.env'
+const KEYS = 'D:/Codes/.secrets/keys.env'
 const pk = fs.readFileSync(KEYS, 'utf8').match(/^FLOP_ARENA_VERIFIER_KEY=(\S+)/m)?.[1]
 if (!pk) throw new Error('FLOP_ARENA_VERIFIER_KEY missing in keys.env')
 const account = privateKeyToAccount(pk)
