@@ -123,8 +123,9 @@ async function claim(pair, minutes = 50) {
 const history = new Map()
 async function rankMiners(api, maxFlop) {
   const [{ data }, head] = await Promise.all([json(`${INDEXER}/api/session-offers?limit=100`), api.rpc.chain.getHeader()])
-  // An offer is signed for ~50 blocks and the SDK refuses one with 30 or fewer left; the listing also shows used ones.
-  const fresh = data.filter((x) => x.model_slug === MODEL && x.endpoint && Number(x.offer.minEscrow) / 1e18 <= maxFlop && Number(x.offer.expiry) - head.number.toNumber() >= 40)
+  // An offer is signed for ~50 blocks and the SDK refuses one with 30 or fewer left; one that
+  // expires while the open is on its way still costs the fee (~1.17 FLOP), so take only new ones. The listing also shows used ones.
+  const fresh = data.filter((x) => x.model_slug === MODEL && x.endpoint && Number(x.offer.minEscrow) / 1e18 <= maxFlop && Number(x.offer.expiry) - head.number.toNumber() >= 45)
   const used = await Promise.all(fresh.map((x) => api.query.computeChannel.usedOfferNonces(x.offer.miner, x.offer.nonce)))
   const offers = fresh.filter((x, i) => used[i].isNone)
   const rows = await Promise.all(offers.map(async (x) => {
@@ -260,9 +261,9 @@ async function recover(api, pair) {
         continue
       }
       // After a failed or interrupted turn the miner may have cheated, so it is not paid: that channel waits for its refund.
-      // A 5xx on the acknowledgement is no such sign: every turn in the claim was verified before it.
+      // A 5xx is no such sign: the miner's server refused or was down, and every turn in the claim was verified before it.
       const cut = Object.values(journal.state().requests).some((r) => r.status === 'pending' && r.channel === c.channel)
-      const failed = /^(turn failed|top-up failed)/.test(c.note ?? '') && !/^turn failed: https:\S+\/session\/(ack|checkpoint) → 5\d\d/.test(c.note)
+      const failed = /^(turn failed|top-up failed)/.test(c.note ?? '') && !/^turn failed: https:\S+\/session\/(turn|ack|checkpoint) → 5\d\d/.test(c.note)
       if (c.claim && !cut && !failed) {
         try {
           await settle(api, c)
