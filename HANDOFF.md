@@ -18,6 +18,7 @@ Wallet `FLOP_FARMING_ADDRESS` / `_MNEMONIC` in keys.env. State in `farm/.state` 
 - Faucet (live `faucet.flop.network/limits`, 2026-12-23; the docs page still says 10 a day): first claim 5 FLOP; a refill needs >= 0.425 FLOP paid to miners since the last grant and gives 2x the spend, at least 10; cap 100 FLOP per 24 h. A session costs ~2.4, so refills outpace it.
 - Proven: channel `0xa2c958b8...759c` settled, 2 turns, 0.046137 vouchers. It was cut by an RPC drop and closed with `recover`.
 - Proven again: channel `0x76317690...a031`, 3 turns, wallet total 0.118869 vouchers. A 502 on `/session/ack` ended it; acknowledgements are now retried, and `recover` settles after such a 5xx (other failed turns still wait for the refund).
+- Full session proven: channel `0x4ed36646...0266` (miner45), 14 turns in 45 min, +0.328817 vouchers for 2.4165 FLOP. Wallet 2026-12-23 12:32 UTC: 0.447686 vouchers, 7.75 FLOP. It ends with "would pass the lifetime budget": normal, that stops the SDK from buying a second channel.
 - Refill proven: 10 FLOP granted 2026-12-23 11:14 UTC, after that session. The faucet often answers 503 busy; `claim` retries with the same nonce.
 - Miner offers are signed for ~50 blocks and the SDK refuses one with 30 or fewer left, so `run` looks every 4 s (up to 20 min) for a fresh unused one and tries again if it is gone before the open.
 - One wallet only, no multi-wallet farming. Never run two farm processes at once.
