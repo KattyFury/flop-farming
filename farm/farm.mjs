@@ -183,7 +183,19 @@ async function identityFor(api, entry) {
   return { ...identity, measuredRoot: root.unwrap().toU8a(true) }
 }
 
-const runtime = (api, miner, endpoint) => cc.createLongSessionRuntime({ api, miner, endpoint, indexerUrl: INDEXER, turnTimeoutSeconds: TURN_SECONDS, walletEvidence: true })
+// Turn receipts are verified before they are acknowledged, so a gateway error on the acknowledgement is only a
+// delivery problem: send the same signed bytes again instead of losing the channel.
+const ACK = /\/session\/(ack|checkpoint)\b/
+async function fetchImpl(url, init) {
+  for (let tries = 1; ; tries++) {
+    const r = await fetch(url, init)
+    if (![502, 503, 504].includes(r.status) || !ACK.test(String(url)) || tries === 6) return r
+    await r.body?.cancel()
+    await sleep(tries * 3000)
+  }
+}
+
+const runtime = (api, miner, endpoint) => cc.createLongSessionRuntime({ api, fetchImpl, miner, endpoint, indexerUrl: INDEXER, turnTimeoutSeconds: TURN_SECONDS, walletEvidence: true })
 const ENDPOINTS = join(STATE, 'endpoints.json') // miners with a full book leave the listing, so remember where they are
 const endpoints = () => (existsSync(ENDPOINTS) ? JSON.parse(readFileSync(ENDPOINTS, 'utf8')) : {})
 const capOf = (c) => (c.snapshotCap === null || c.currentCap === null ? 0n : c.snapshotCap < c.currentCap ? c.snapshotCap : c.currentCap)
@@ -248,8 +260,10 @@ async function recover(api, pair) {
         continue
       }
       // After a failed or interrupted turn the miner may have cheated, so it is not paid: that channel waits for its refund.
+      // A 5xx on the acknowledgement is no such sign: every turn in the claim was verified before it.
       const cut = Object.values(journal.state().requests).some((r) => r.status === 'pending' && r.channel === c.channel)
-      if (c.claim && !cut && !/^(turn failed|top-up failed)/.test(c.note ?? '')) {
+      const failed = /^(turn failed|top-up failed)/.test(c.note ?? '') && !/^turn failed: https:\S+\/session\/(ack|checkpoint) → 5\d\d/.test(c.note)
+      if (c.claim && !cut && !failed) {
         try {
           await settle(api, c)
           continue
