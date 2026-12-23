@@ -120,11 +120,16 @@ async function claim(pair, minutes = 50) {
 }
 
 // Vouchers of one channel are capped by the miner's rate x window, so rank by that, then by settle record.
-async function rankMiners(maxFlop) {
-  const { data } = await json(`${INDEXER}/api/session-offers`)
-  const offers = data.filter((x) => x.model_slug === MODEL && x.endpoint && Number(x.offer.minEscrow) / 1e18 <= maxFlop)
+const history = new Map()
+async function rankMiners(api, maxFlop) {
+  const [{ data }, head] = await Promise.all([json(`${INDEXER}/api/session-offers?limit=100`), api.rpc.chain.getHeader()])
+  // An offer is signed for ~50 blocks and the SDK refuses one with 30 or fewer left; the listing also shows used ones.
+  const fresh = data.filter((x) => x.model_slug === MODEL && x.endpoint && Number(x.offer.minEscrow) / 1e18 <= maxFlop && Number(x.offer.expiry) - head.number.toNumber() >= 40)
+  const used = await Promise.all(fresh.map((x) => api.query.computeChannel.usedOfferNonces(x.offer.miner, x.offer.nonce)))
+  const offers = fresh.filter((x, i) => used[i].isNone)
   const rows = await Promise.all(offers.map(async (x) => {
-    const { data: past } = await json(`${EXPLORER}/api/compute-channels?limit=100&miner=${x.offer.miner}`)
+    if (!history.has(x.offer.miner)) history.set(x.offer.miner, (await json(`${EXPLORER}/api/compute-channels?limit=100&miner=${x.offer.miner}`)).data)
+    const past = history.get(x.offer.miner)
     const count = (s) => past.filter((c) => c.status === s).length
     const settled = count('settled')
     return {
@@ -133,6 +138,25 @@ async function rankMiners(maxFlop) {
     }
   }))
   return rows.filter((r) => r.reliable && r.rate > 0).sort((a, b) => b.rate * b.window - a.rate * a.window)
+}
+
+// Offers go stale within seconds, so look often and open at once. A session costs about the same with any miner, so wait up to
+// 20 minutes for one worth GOOD vouchers or more, then take the best one seen in the last look.
+const GOOD = 0.3
+async function pickMiner(api, maxFlop) {
+  for (const end = Date.now() + 20 * 60_000; ;) {
+    try {
+      const [miners, catalog] = await Promise.all([rankMiners(api, maxFlop), cc.fetchCatalog(GATEWAY, fetch)])
+      const entry = catalog.find((m) => m.id === MODEL)
+      const listed = new Set(entry?.['x-flop'].price_sources.map((p) => p.miner_address))
+      const pick = miners.find((m) => listed.has(m.miner))
+      if (pick && (Date.now() > end || pick.rate * pick.window * TARIFF >= GOOD)) return { ...pick, entry }
+      if (Date.now() > end) throw new Error(`no reliable ${MODEL} miner takes ${maxFlop} FLOP or less right now`)
+    } catch (error) {
+      if (Date.now() > end) throw error
+    }
+    await sleep(4000)
+  }
 }
 
 async function docSlices() {
@@ -152,12 +176,11 @@ const question = (slice, n) => ({
   ],
 })
 
-async function modelFor(api, miner) {
-  const entry = (await cc.fetchCatalog(GATEWAY, fetch)).find((m) => m.id === MODEL)
-  const model = cc.directModelFromCatalog(entry, miner)
-  const root = await (await api.at(await api.rpc.chain.getFinalizedHead())).query.modelRegistry.measuredRoots(model.identity.modelHash, 'BF16')
+async function identityFor(api, entry) {
+  const identity = cc.directIdentityFromCatalog(entry)
+  const root = await (await api.at(await api.rpc.chain.getFinalizedHead())).query.modelRegistry.measuredRoots(identity.modelHash, 'BF16')
   if (!root.isSome) throw new Error('the model has no measured root on chain')
-  return { ...model, identity: { ...model.identity, measuredRoot: root.unwrap().toU8a(true) } }
+  return { ...identity, measuredRoot: root.unwrap().toU8a(true) }
 }
 
 const runtime = (api, miner, endpoint) => cc.createLongSessionRuntime({ api, miner, endpoint, indexerUrl: INDEXER, turnTimeoutSeconds: TURN_SECONDS, walletEvidence: true })
@@ -175,7 +198,7 @@ async function settle(api, record) {
   const { block, channel } = await rt.channel(id)
   const cap = capOf(channel)
   if (claim.aggregateGn > cap * (block - channel.authoredOpenedAt)) throw new Error('the rate cap does not cover the verified work yet; run recover again later')
-  const { identity } = await modelFor(api, record.miner)
+  const identity = await identityFor(api, (await cc.fetchCatalog(GATEWAY, fetch)).find((m) => m.id === MODEL))
   const key = cc.SessionKey.fromSeed(Buffer.from(record.sessionSeed.slice(2), 'hex'))
   const info = await rt.infoProof(channel.enclaveKey, identity)
   const withKey = (input, init) => {
@@ -246,18 +269,16 @@ async function recover(api, pair) {
 
 async function session(api, pair, opts, spent) {
   const maxFlop = Number(opts['max-flop'])
-  const [miners, catalog, slices, before] = await Promise.all([rankMiners(maxFlop), cc.fetchCatalog(GATEWAY, fetch), docSlices(), balances(api, pair.address)])
-  const listed = new Set(catalog.find((m) => m.id === MODEL)['x-flop'].price_sources.map((p) => p.miner_address))
-  const pick = miners.find((m) => listed.has(m.miner))
-  if (!pick) throw new Error(`no reliable ${MODEL} miner takes ${maxFlop} FLOP or less right now`)
-  const model = await modelFor(api, pick.miner)
+  const [slices, before] = await Promise.all([docSlices(), balances(api, pair.address)])
+  const pick = await pickMiner(api, maxFlop)
+  const model = { ...cc.directModelFromCatalog(pick.entry, pick.miner), identity: await identityFor(api, pick.entry) }
 
   const blocks = Math.min(Number(opts.blocks ?? pick.window), pick.window - MARGIN_BLOCKS)
   const fee = Number((await api.query.transactionPayment.nextFeeMultiplier()).toBigInt()) / 1e18
   log(`wallet ${pair.address}: ${show(before)}`)
   log(`miner ${pick.endpoint}: escrow from ${pick.escrow} FLOP, ${pick.settled}/100 recent channels settled, fee x${fee}`)
   log(`plan: ${blocks} blocks (~${Math.round(blocks * 2 / 60)} min), at most ${Math.min(pick.rate * blocks * TARIFF, pick.escrow).toFixed(3)} vouchers`)
-  if (opts.quote) return
+  if (opts.quote) return true
 
   const submitter = new cc.FlopChainSubmitter(api, pair, true)
   const journal = new cc.FileSpendJournal(join(STATE, 'journal'), GENESIS, pair.address)
@@ -311,11 +332,13 @@ async function session(api, pair, opts, spent) {
     const report = await live.close()
     lost = report.channels.some((x) => x.state !== 'closed')
   }
+  if (!opens) return false // the offer was gone before anything was bought
   if (lost) await recover(api, pair)
   const after = await balances(api, pair.address)
   log(`after: ${show(after)}`)
   log(`earned ${(after.vouchers - before.vouchers).toFixed(6)} vouchers for ${(before.free + before.locked - after.free - after.locked).toFixed(4)} FLOP`)
   if (!(after.vouchers > before.vouchers)) throw new Error('no vouchers were minted by this session')
+  return true
 }
 
 const { positionals: [command = 'status'], values: opts } = parseArgs({
@@ -338,7 +361,10 @@ try {
       // Escrow plus the opening fee (~1.2 FLOP at x100) must fit; otherwise refill first.
       const spent = opts.quote ? 0n : await recover(api, pair)
       if (!opts.quote && (await balances(api, pair.address)).free < Number(opts['max-flop']) + 1.6) await claim(pair)
-      await session(api, pair, opts, spent)
+      for (let tries = 1; !(await session(api, pair, opts, spent)); tries++) {
+        if (tries === 40) throw new Error('no miner offer lasted long enough to open a channel')
+        await sleep(5000)
+      }
     }
   } else throw new Error(`unknown command ${command}`)
 } finally {
