@@ -13,4 +13,5 @@ Project notes: `AGENTS.md` (top half = app, bottom = agent rules) and `docs/PROJ
 - A paid FLOP call is never retried silently (a timed-out call is still charged).
 - One FLOP wallet = one session at a time: never run two things on the same FLOP wallet together.
 - Keys: `<code root>\.secrets\keys.env` only.
+- `farm/` = voucher farming runner (testnet, one wallet); how it works: `HANDOFF.md`.
 - FLOP facts: `technocore/CLAUDE.md`. Check endpoints live. `technocore/` = the former floplabs_guide repo (guide + Kibble installer, merged 2026-12-12); its install links are public.

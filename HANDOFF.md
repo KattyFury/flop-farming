@@ -1,7 +1,24 @@
 # HANDOFF: flop-farming
 
-Updated 2026-12-13. Product brief (Hiếu, 2026-12-02): `docs/SPEC-PHONG-VAN.vi.md` was the interview; the answer is the
+Updated 2026-12-23. Product brief (Hiếu, 2026-12-02): `docs/SPEC-PHONG-VAN.vi.md` was the interview; the answer is the
 "BẢN MÔ TẢ SẢN PHẨM" Hiếu pasted (kept in the chat, summary below).
+
+Repo = former `floplabs-arena` + `floplabs_guide` (in `technocore/`), renamed to `flop-farming` on 2026-12-23. The site
+arena.0xhieu.xyz, VPS folder and compose names did not change.
+
+## Voucher farming: `farm/` (2026-12-23, works on chain)
+
+`cd farm`, `npm ci`, then `node farm.mjs status | claim | recover | run [--sessions N] [--blocks N] [--quote]`. One run = settle or refund
+lost channels, refill from the faucet when low, open one channel, FAQ-writing turns over the public FLOP docs, close, print vouchers.
+Wallet `FLOP_FARMING_ADDRESS` / `_MNEMONIC` in keys.env. State in `farm/.state` (spend journal with session keys: never delete it while a channel is open).
+
+- Vouchers = min(FLOP paid, 2e-8 x verified G_n). A close only settles G_n <= miner rate cap x blocks elapsed, so vouchers come
+  with time: one full window (2400 blocks, ~80 min) beats several short sessions at the same price.
+- Cost per session: 1.25 FLOP escrow (all of it is paid on close) + ~1.17 FLOP opening fee at the x100 fee multiplier (SDK default refuses above x50).
+- Faucet (live `faucet.flop.network/limits`, 2026-12-23; the docs page still says 10 a day): first claim 5 FLOP; a refill needs >= 0.425 FLOP paid to miners since the last grant and gives 2x the spend, at least 10; cap 100 FLOP per 24 h. A session costs ~2.4, so refills outpace it.
+- Proven: channel `0xa2c958b8...759c` settled, 2 turns, 0.046137 vouchers. It was cut by an RPC drop and closed with `recover`.
+- One wallet only, no multi-wallet farming. Never run two farm processes at once.
+- The older wallet `5Cabp9Fg...bvnm` (~5 FLOP, 4.3 vouchers) has its key only on the laptop, `C:/Users/hieu/Code/.secrets/`.
 
 ## What the product is (Hiếu corrected this 2026-12-02, twice)
 

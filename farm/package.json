@@ -1,0 +1,16 @@
+{
+  "name": "flop-farm",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "status": "node farm.mjs status",
+    "claim": "node farm.mjs claim",
+    "farm": "node farm.mjs run"
+  },
+  "dependencies": {
+    "@flop-labs/sdk": "0.18.0",
+    "@polkadot/api": "17.0.2",
+    "@polkadot/keyring": "14.0.3",
+    "@polkadot/util-crypto": "14.0.3"
+  }
+}
