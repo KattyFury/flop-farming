@@ -12,6 +12,10 @@ arena.0xhieu.xyz, VPS folder and compose names did not change.
 lost channels, refill from the faucet when low, open one channel, FAQ-writing turns over the public FLOP docs, close, print vouchers.
 Wallet `FLOP_FARMING_ADDRESS` / `_MNEMONIC` in keys.env. State in `farm/.state` (spend journal with session keys: never delete it while a channel is open).
 
+**Runs 24/7 on the VPS since 2026-12-23**: `/opt/flop-farm`, container `flop-farm-farm-1` (`farm/docker-compose.yml`), one run after another. Its `keys.env` holds only this wallet's mnemonic. So never `run`, `claim` or `recover` on a PC while it is up (`status` is fine).
+- Log: `ssh vps "docker logs --tail 30 flop-farm-farm-1"`. Stop: `ssh vps "cd /opt/flop-farm && docker compose stop"`; start: `docker compose up -d`.
+- Update: copy `farm.mjs`/`socket.mjs` there, then `docker compose restart` between sessions (a cut turn loses that session's vouchers).
+
 - Vouchers = min(FLOP paid, 2e-8 x verified G_n). A close only settles G_n <= miner rate cap x blocks elapsed, so vouchers come
   with time: one full window (2400 blocks, ~80 min) beats several short sessions at the same price.
 - Cost per session: 1.25 FLOP escrow (all of it is paid on close) + ~1.17 FLOP opening fee at the x100 fee multiplier (SDK default refuses above x50).
