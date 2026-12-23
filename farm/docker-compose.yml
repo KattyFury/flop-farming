@@ -18,3 +18,19 @@ services:
     restart: unless-stopped
     logging:
       options: { max-size: 5m, max-file: "3" }
+  # Telegram message when no new vouchers for 6 hours. `watch.env` holds GROW_BOT and TELE_UID (send only).
+  watch:
+    image: node:22-alpine
+    init: true
+    user: node
+    working_dir: /app
+    volumes:
+      - .:/app
+    env_file: watch.env
+    environment:
+      FLOP_KEYS_FILE: /app/keys.env
+    command: node watch.mjs
+    mem_limit: 384m
+    restart: unless-stopped
+    logging:
+      options: { max-size: 1m, max-file: "2" }

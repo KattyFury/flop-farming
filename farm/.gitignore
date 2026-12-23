@@ -2,3 +2,4 @@ node_modules/
 .state/
 out/
 keys.env
+watch.env

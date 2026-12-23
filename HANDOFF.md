@@ -14,6 +14,7 @@ Wallet `FLOP_FARMING_ADDRESS` / `_MNEMONIC` in keys.env. State in `farm/.state` 
 
 **Runs 24/7 on the VPS since 2026-12-23**: `/opt/flop-farm`, container `flop-farm-farm-1` (`farm/docker-compose.yml`), one run after another. Its `keys.env` holds only this wallet's mnemonic. So never `run`, `claim` or `recover` on a PC while it is up (`status` is fine).
 - Log: `ssh vps "docker logs --tail 30 flop-farm-farm-1"`. Stop: `ssh vps "cd /opt/flop-farm && docker compose stop"`; start: `docker compose up -d`.
+- Alert: container `flop-farm-watch-1` (`farm/watch.mjs`) reads the balance every 30 min and sends one @grow_social_agent message per stall of 6 h without new vouchers. Bot token in `/opt/flop-farm/watch.env`, send only.
 - Update: copy `farm.mjs`/`socket.mjs` there, then `docker compose restart` between sessions (a cut turn loses that session's vouchers).
 
 - Vouchers = min(FLOP paid, 2e-8 x verified G_n). A close only settles G_n <= miner rate cap x blocks elapsed, so vouchers come
