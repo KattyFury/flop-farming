@@ -1,4 +1,4 @@
-# CLAUDE.md: floplabs-arena
+# CLAUDE.md: flop-farming
 
 Project notes: `AGENTS.md` (top half = app, bottom = agent rules) and `docs/PROJECT-GUIDE.md`. State: `HANDOFF.md`.
 

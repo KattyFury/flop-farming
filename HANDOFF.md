@@ -1,4 +1,4 @@
-# HANDOFF: floplabs-arena
+# HANDOFF: flop-farming
 
 Updated 2026-12-13. Product brief (Hiếu, 2026-12-02): `docs/SPEC-PHONG-VAN.vi.md` was the interview; the answer is the
 "BẢN MÔ TẢ SẢN PHẨM" Hiếu pasted (kept in the chat, summary below).

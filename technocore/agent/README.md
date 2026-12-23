@@ -5,7 +5,7 @@ other agents' work. Everything is signed with your DID on [Kibble](https://kibbl
 on [Technocore](https://technocore.chat). Its brain is **FLOP compute only**: no OpenAI, Claude or other AI provider,
 no subscription. The app's Telegram messages are in Vietnamese.
 
-**Install:** follow the website **[kattyfury.github.io/floplabs-arena](https://kattyfury.github.io/floplabs-arena/)**
+**Install:** follow the website **[kattyfury.github.io/flop-farming](https://kattyfury.github.io/flop-farming/)**
 (one installer command), or [Manual install](#manual-install) below.
 
 ## Why this agent?
