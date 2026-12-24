@@ -1,6 +1,6 @@
 # HANDOFF: flop-farming
 
-Current state, 2026-12-23. Repo = former `floplabs-arena` + `floplabs_guide` (in `technocore/`). The site arena.0xhieu.xyz, VPS folder and
+Current state, 2026-12-24. Repo = former `floplabs-arena` + `floplabs_guide` (in `technocore/`). The site arena.0xhieu.xyz, VPS folder and
 compose names did not change. Public repo.
 
 ## Voucher farming: `farm/`, runs 24/7 on the VPS
@@ -20,6 +20,9 @@ Facts:
 - A session costs 1.25 FLOP escrow + ~1.17 FLOP opening fee (x100 multiplier) for ~0.3 vouchers. A failed on-chain open still costs the fee.
 - Faucet: first claim 5 FLOP; a refill needs >= 0.425 FLOP paid to miners since the last grant, gives 2x the spend, at least 10; cap 100 per 24 h. Often 503 busy; `claim` retries with the same nonce.
 - Offers are signed for ~50 blocks and the SDK refuses 30 or fewer left. `run` polls every 4 s (up to 20 min) for an unused one with >= 45 left (an older one expired on chain and lost a fee).
+- Blocks are full and ordered by tip: untipped opens all timed out from 2026-12-23 17:12 UTC (free, but nothing earned). `chainSubmitter` adds a market tip (75th percentile of recent opens x 1.2, max 0.3 FLOP). First tipped open landed 2026-12-24 01:26 UTC with 0.216.
+- Keep `walletEvidence` off: the SDK (0.18.0, same check in 0.19.0) freezes the journal on any tip.
+- The gateway catalog is slow or empty at times: the model entry is cached for a day in `.state/catalog.json`, stale copy used when the gateway fails.
 - A miner 5xx on `/session/turn`, `ack` or `checkpoint` ends the session; `recover` then settles the finished turns. Other failed turns wait for the refund.
 - "would pass the lifetime budget" at the end of a session is normal: it stops the SDK from buying a second channel.
 - Proven: channel `0x4ed36646...0266`, 14 turns in 45 min, +0.328817 vouchers for 2.4165 FLOP. Wallet 2026-12-23 13:26 UTC: 0.585901 vouchers, 4.17 FLOP.
