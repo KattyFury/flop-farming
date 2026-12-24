@@ -5,13 +5,13 @@ compose names did not change. Public repo.
 
 ## Voucher farming: `farm/`, runs 24/7 on the VPS
 
-`/opt/flop-farm`, containers `flop-farm-farm-1` (one session after another) and `flop-farm-watch-1` (alert).
-One session = settle lost channels, refill from the faucet when low, open one channel, FAQ-writing turns over the public FLOP docs, close.
+`/opt/flop-farm`, containers `flop-farm-farm-1` (one session after another, `loop.sh`), `flop-farm-refill-1` (faucet) and `flop-farm-watch-1` (alert). No human step.
+One session = settle lost channels, wait for 3.6 FLOP, open one channel, FAQ-writing turns over the public FLOP docs, close.
 
-- **One wallet, one farm process.** Never `run`, `claim` or `recover` on a PC while the VPS farm is up. `cd farm && npm ci && node farm.mjs status` is fine.
+- **One wallet, one farm process** (`refill` only signs claims, so it may run beside it). Never `run`, `claim` or `recover` on a PC while the VPS farm is up. `cd farm && npm ci && node farm.mjs status` is fine.
 - Log: `ssh vps "docker logs --tail 30 flop-farm-farm-1"`. Stop / start: `ssh vps "cd /opt/flop-farm && docker compose stop"` / `docker compose up -d`.
-- Update: copy `farm.mjs`/`socket.mjs` there, `docker compose restart farm` only when the log is not inside a session.
-- Alert: one @grow_social_agent message per stall of 6 h without new vouchers (`farm/watch.mjs`, send only).
+- Update: copy the files there with LF line ends, `docker compose restart farm` only when the log is not inside a session.
+- Alert: one @grow_social_agent message per stall of 6 h without new vouchers (`farm/watch.mjs`, send only). None while the wallet is empty and the faucet is closed.
 - Secrets: PC `keys.env` `FLOP_FARMING_ADDRESS` / `_MNEMONIC`; VPS `keys.env` (mnemonic only) and `watch.env` (bot token).
 - `.state/` holds the spend journal with session keys: never delete it while a channel is open.
 
@@ -21,7 +21,8 @@ Facts:
 - Faucet: first claim 5 FLOP; a refill needs >= 0.425 FLOP paid to miners since the last grant, gives 2x the spend, at least 10; cap 100 per 24 h. Often 503 busy; `claim` retries with the same nonce.
 - An accepted claim waits in the faucet's queue behind a receipt the SDK drops at its timeout. With 90 s, claims accepted on 2026-12-24 at 03:19, 03:38 and 03:44 UTC were lost; now 20 min.
 - Live faucet state: `https://faucet.flop.network/limits`. `signingHeld: true` or `queue.accepting: false` = nobody gets a grant, wait.
-- While a session runs and the wallet holds less than two sessions' worth, `run` already claims the next refill.
+- `refill` claims every grant the sessions earned until the wallet holds 50 FLOP (~19 sessions), so a closed faucet does not stop the farm.
+- After failed runs `loop.sh` pauses 2 min, doubling to ~2 h: a failed open costs its fee, and an empty wallet with nothing paid to miners gets no refill.
 - Offers are signed for ~50 blocks and the SDK refuses 30 or fewer left. `run` polls every 4 s (up to 20 min) for an unused one with >= 45 left (an older one expired on chain and lost a fee).
 - Blocks are full and ordered by tip: untipped opens all timed out from 2026-12-23 17:12 UTC (free, but nothing earned). `chainSubmitter` adds a market tip (75th percentile of recent opens x 1.2, max 0.3 FLOP). First tipped open landed 2026-12-24 01:26 UTC with 0.216 and settled at 02:26: +0.328956 vouchers for 2.6325 FLOP (full session on the VPS).
 - Keep `walletEvidence` off: the SDK (0.18.0, same check in 0.19.0) freezes the journal on any tip.
@@ -30,7 +31,7 @@ Facts:
 - "would pass the lifetime budget" at the end of a session is normal: it stops the SDK from buying a second channel.
 - Proven: channel `0x4ed36646...0266`, 14 turns in 45 min, +0.328817 vouchers for 2.4165 FLOP. Wallet 2026-12-24 02:26 UTC: 1.927638 vouchers, 1.87 FLOP (too little for a session, waiting for the faucet).
 - Older wallet `5Cabp9Fg...bvnm` (~5 FLOP, 4.3 vouchers): key only on the laptop, `C:/Users/hieu/Code/.secrets/`.
-- Not verified: a faucet refill made by the VPS, the refill during a session, the ack retry on a real 502. Codex did not review the code written after the first PC sessions (VPS setup, watcher, 5xx and offer fixes).
+- Not verified: the separate refill process getting a grant (the VPS last got 10 FLOP on 2026-12-23 15:01 UTC, with the old code), the ack retry on a real 502. Codex did not review the code written after the first PC sessions (VPS setup, watcher, 5xx and offer fixes).
 
 ## The product: FLOP Arena
 

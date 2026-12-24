@@ -1,6 +1,7 @@
 // FLOP testnet: faucet -> buy compute -> use it -> Agent vouchers, on one wallet.
 //   node farm.mjs status
 //   node farm.mjs claim
+//   node farm.mjs refill   (claim unless the wallet holds the reserve)
 //   node farm.mjs recover
 //   node farm.mjs run [--sessions N] [--blocks N] [--max-flop 1.7] [--max-fee-x 120] [--quote]
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -98,12 +99,11 @@ const show = (b) => `${b.free.toFixed(4)} FLOP free, ${b.locked.toFixed(4)} lock
 
 // The faucet reconciles a claim by its nonce, so an unfinished claim always reuses the saved one.
 // An accepted claim is paid from a queue and followed by a receipt the SDK drops at its timeout, so wait long.
-async function claim(pair, minutes = 50, early = {}) {
+async function claim(pair) {
   const file = join(STATE, 'claim-nonce')
   mkdirSync(STATE, { recursive: true })
   if (!existsSync(file)) writeFileSync(file, String(Date.now()), { flag: 'wx' })
   const nonce = readFileSync(file, 'utf8')
-  const end = Date.now() + minutes * 60_000
   for (;;) {
     const r = await claimTestnetAgentFunds(pair.address, { nonce, timeout: 20 * 60_000, sign: (m) => pair.sign(m) })
     log('faucet:', r.outcome, r.amount ?? '', r.reason ?? '', r.error ?? '')
@@ -114,11 +114,15 @@ async function claim(pair, minutes = 50, early = {}) {
       rmSync(file)
       throw new Error('the faucet refused this claim')
     }
-    const wait = (Math.max(r.retryAfterSeconds ?? 60, 20) + Math.random() * 10) * 1000
-    if (Date.now() + wait > end) throw new Error('the faucet is still busy; run claim again later (same nonce)')
-    await sleep(wait)
-    if (early.stop) return // the saved nonce is used again next time
+    await sleep((Math.max(r.retryAfterSeconds ?? 60, 20) + Math.random() * 10) * 1000)
   }
+}
+
+// The faucet can be closed for hours, so take every grant the sessions have earned, up to a reserve of about a day of farming.
+// Its own process: it only signs claim messages, never a transaction, so it is safe next to a session.
+const RESERVE = 50
+async function refill(api, pair) {
+  if ((await balances(api, pair.address)).free < RESERVE) await claim(pair) // refused = nothing paid to a miner since the last grant, or the daily cap
 }
 
 // Blocks are full and the pool is ordered by tip: without one a transaction expires unsent. Pay a little above what
@@ -446,27 +450,27 @@ const api = await connect()
 try {
   if (command === 'status') log(pair.address, show(await balances(api, pair.address)))
   else if (command === 'claim') await claim(pair)
+  else if (command === 'refill') await refill(api, pair)
   else if (command === 'recover') {
     await recover(api, pair)
     log(show(await balances(api, pair.address)))
   } else if (command === 'run') {
     for (let i = 0; i < Number(opts.sessions); i++) {
-      // Escrow plus the opening fee (~1.2 FLOP at x100) and tip must fit; otherwise refill first.
+      // Escrow plus the opening fee (~1.2 FLOP at x100) and tip must fit; otherwise wait for `refill`.
       const spent = opts.quote ? 0n : await recover(api, pair)
       const need = Number(opts['max-flop']) + 1.6 + MAX_TIP
-      const { free } = await balances(api, pair.address)
-      if (!opts.quote && free < need) await claim(pair)
-      // The faucet can be busy for hours, so ask during the last session the wallet can still pay for.
-      const early = {}
-      const refill = !opts.quote && free >= need && free < 2 * need ? claim(pair, 240, early).catch((error) => log('early refill:', error?.message ?? error)) : null
-      try {
-        for (let tries = 1; !(await session(api, pair, opts, spent)); tries++) {
-          if (tries === 40) throw new Error('no miner offer lasted long enough to open a channel')
-          await sleep(5000)
+      const enough = async () => opts.quote || (await balances(api, pair.address)).free >= need
+      if (!(await enough())) {
+        log(`waiting for ${need} FLOP`)
+        const end = Date.now() + 30 * 60_000
+        while (!(await enough())) {
+          if (Date.now() > end) process.exit() // start over: an old channel may be ready for its refund
+          await sleep(30_000)
         }
-      } finally {
-        early.stop = true
-        await refill
+      }
+      for (let tries = 1; !(await session(api, pair, opts, spent)); tries++) {
+        if (tries === 40) throw new Error('no miner offer lasted long enough to open a channel')
+        await sleep(5000)
       }
     }
   } else throw new Error(`unknown command ${command}`)

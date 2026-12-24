@@ -1,5 +1,5 @@
 # 24/7 farming on the VPS: /opt/flop-farm. `keys.env` there holds only FLOP_FARMING_MNEMONIC.
-# One run = settle or refund old channels, refill when low, one session. The time limit frees a hung run.
+# One run = settle or refund old channels, wait for enough FLOP, one session. The time limit frees a hung run.
 name: flop-farm
 services:
   farm:
@@ -12,9 +12,24 @@ services:
     environment:
       FLOP_KEYS_FILE: /app/keys.env
       NODE_OPTIONS: --max-old-space-size=512
-    command: sh -c 'while true; do timeout 14400 node farm.mjs run; sleep 120; done'
+    command: sh loop.sh
     mem_limit: 768m
     cpus: 1
+    restart: unless-stopped
+    logging:
+      options: { max-size: 5m, max-file: "3" }
+  # Claims every faucet grant the sessions have earned. A fresh process each time, so a dead connection cannot stop it.
+  refill:
+    image: node:22-alpine
+    init: true
+    user: node
+    working_dir: /app
+    volumes:
+      - .:/app
+    environment:
+      FLOP_KEYS_FILE: /app/keys.env
+    command: sh -c 'while true; do timeout 14400 node farm.mjs refill; sleep 600; done'
+    mem_limit: 384m
     restart: unless-stopped
     logging:
       options: { max-size: 5m, max-file: "3" }
