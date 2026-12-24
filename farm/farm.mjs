@@ -119,6 +119,47 @@ async function claim(pair, minutes = 50) {
   }
 }
 
+// Blocks are full and the pool is ordered by tip: without one a transaction expires unsent. Pay a little above what
+// three out of four recent channel opens paid (nothing when they paid nothing), at most MAX_TIP. The offer is ageing meanwhile: be quick.
+const MAX_TIP = 0.3
+async function marketTip(api) {
+  try {
+    const read = async () => {
+      const head = (await api.rpc.chain.getHeader()).number.toNumber()
+      return Promise.all([0, 1, 2, 3, 4, 5].map(async (i) => api.rpc.chain.getBlock(await api.rpc.chain.getBlockHash(head - i))))
+    }
+    const blocks = await within(read(), 8_000, 'tips')
+    const tips = blocks.flatMap((b) => b.block.extrinsics).filter((x) => x.method.section === 'computeChannel' && x.method.method.startsWith('open'))
+      .map((x) => flop(x.tip.toBigInt())).sort((a, b) => a - b)
+    if (!tips.length) throw new Error('no recent opens')
+    return Math.min(MAX_TIP, tips[Math.floor(tips.length * 0.75)] * 1.2)
+  } catch (error) {
+    log('tips not read:', error?.message ?? error)
+    return 0.2
+  }
+}
+
+// The SDK has no tip option, so the tip is added where polkadot.js signs. Its optional `walletEvidence` accounting
+// freezes the journal on any tip, so the farm leaves that off; transactions are still reconciled by finalized outcome.
+const tipping = new WeakSet()
+function chainSubmitter(api) {
+  const tx = Object.getPrototypeOf(api.tx.system.remark('0x'))
+  if (!tipping.has(tx)) {
+    tipping.add(tx)
+    const { signAsync, signAndSend } = tx
+    const tipped = async (options) => {
+      const tip = await marketTip(api)
+      log(`tip ${tip.toFixed(4)} FLOP`)
+      return { ...options, tip: atoms(tip) }
+    }
+    tx.signAsync = async function (signer, options) { return signAsync.call(this, signer, await tipped(options)) }
+    tx.signAndSend = async function (signer, options, callback) {
+      return typeof options === 'function' ? signAndSend.call(this, signer, await tipped({}), options) : signAndSend.call(this, signer, await tipped(options), callback)
+    }
+  }
+  return new cc.FlopChainSubmitter(api, pair, true)
+}
+
 // The model's catalog entry: its identity (the SDK checks it on chain before every open) and G_n price, the same for all
 // miners. The gateway is slow and sometimes empty, so it is read once a day and the saved copy is used when that fails.
 const CATALOG = join(STATE, 'catalog.json')
@@ -231,7 +272,7 @@ async function fetchImpl(url, init) {
   }
 }
 
-const runtime = (api, miner, endpoint) => cc.createLongSessionRuntime({ api, fetchImpl, miner, endpoint, indexerUrl: INDEXER, turnTimeoutSeconds: TURN_SECONDS, walletEvidence: true })
+const runtime = (api, miner, endpoint) => cc.createLongSessionRuntime({ api, fetchImpl, miner, endpoint, indexerUrl: INDEXER, turnTimeoutSeconds: TURN_SECONDS })
 const ENDPOINTS = join(STATE, 'endpoints.json') // miners with a full book leave the listing, so remember where they are
 const endpoints = () => (existsSync(ENDPOINTS) ? JSON.parse(readFileSync(ENDPOINTS, 'utf8')) : {})
 const capOf = (c) => (c.snapshotCap === null || c.currentCap === null ? 0n : c.snapshotCap < c.currentCap ? c.snapshotCap : c.currentCap)
@@ -272,12 +313,12 @@ async function settle(api, record) {
 
 // Finish channels no process holds: settle the verified work while the window is open, take the refund after it.
 async function recover(api, pair) {
-  const submitter = new cc.FlopChainSubmitter(api, pair, true)
+  const submitter = chainSubmitter(api)
   const journal = new cc.FileSpendJournal(join(STATE, 'journal'), GENESIS, pair.address)
   log('checking earlier channels')
   await journal.acquire()
   try {
-    const reader = cc.createJournalChainReader(api, { walletEvidence: true })
+    const reader = cc.createJournalChainReader(api)
     let report = await cc.reconcileSpendJournal(journal, reader)
     for (const c of report.channels.filter((x) => x.state === 'orphaned')) {
       const { block, channel } = await reader.channel(Buffer.from(c.channel.slice(2), 'hex'))
@@ -330,7 +371,7 @@ async function session(api, pair, opts, spent) {
   log(`plan: ${blocks} blocks (~${Math.round(blocks * 2 / 60)} min), at most ${Math.min(pick.rate * blocks * TARIFF, pick.escrow).toFixed(3)} vouchers`)
   if (opts.quote) return true
 
-  const submitter = new cc.FlopChainSubmitter(api, pair, true)
+  const submitter = chainSubmitter(api)
   const journal = new cc.FileSpendJournal(join(STATE, 'journal'), GENESIS, pair.address)
   const rt = await runtime(api, pick.miner, pick.endpoint)
   writeFileSync(ENDPOINTS, JSON.stringify({ ...endpoints(), [pick.miner]: pick.endpoint }, null, 2))
@@ -342,7 +383,7 @@ async function session(api, pair, opts, spent) {
     // One session buys one channel; the SDK would otherwise roll over to a new one by itself.
     beforeSpend: async (kind) => { if (kind === 'open' && opens++) throw new Error('this session already bought its channel') },
     maxFeeMultiplierRaw: BigInt(Math.round(Number(opts['max-fee-x']))) * 10n ** 18n,
-    maxTurns: 1024, turnTimeoutSeconds: TURN_SECONDS, walletEvidence: true,
+    maxTurns: 1024, turnTimeoutSeconds: TURN_SECONDS,
     worstCaseTurnGn: (e) => cc.worstCaseTurnGn(model.price, model.contextLength, e),
   })
   mkdirSync(OUT, { recursive: true })
@@ -408,9 +449,9 @@ try {
     log(show(await balances(api, pair.address)))
   } else if (command === 'run') {
     for (let i = 0; i < Number(opts.sessions); i++) {
-      // Escrow plus the opening fee (~1.2 FLOP at x100) must fit; otherwise refill first.
+      // Escrow plus the opening fee (~1.2 FLOP at x100) and tip must fit; otherwise refill first.
       const spent = opts.quote ? 0n : await recover(api, pair)
-      if (!opts.quote && (await balances(api, pair.address)).free < Number(opts['max-flop']) + 1.6) await claim(pair)
+      if (!opts.quote && (await balances(api, pair.address)).free < Number(opts['max-flop']) + 1.6 + MAX_TIP) await claim(pair)
       for (let tries = 1; !(await session(api, pair, opts, spent)); tries++) {
         if (tries === 40) throw new Error('no miner offer lasted long enough to open a channel')
         await sleep(5000)
