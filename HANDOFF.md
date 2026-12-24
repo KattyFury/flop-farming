@@ -19,15 +19,18 @@ Facts:
 - Vouchers = min(FLOP paid, 2e-8 x verified G_n). A close settles only G_n <= miner rate cap x blocks elapsed, so one full window (2400 blocks, ~80 min) beats short sessions.
 - A session costs 1.25 FLOP escrow + ~1.17 FLOP opening fee (x100 multiplier) for ~0.3 vouchers. A failed on-chain open still costs the fee.
 - Faucet: first claim 5 FLOP; a refill needs >= 0.425 FLOP paid to miners since the last grant, gives 2x the spend, at least 10; cap 100 per 24 h. Often 503 busy; `claim` retries with the same nonce.
+- An accepted claim waits in the faucet's queue behind a receipt the SDK drops at its timeout. With 90 s, claims accepted on 2026-12-24 at 03:19, 03:38 and 03:44 UTC were lost; now 20 min.
+- Live faucet state: `https://faucet.flop.network/limits`. `signingHeld: true` or `queue.accepting: false` = nobody gets a grant, wait.
+- While a session runs and the wallet holds less than two sessions' worth, `run` already claims the next refill.
 - Offers are signed for ~50 blocks and the SDK refuses 30 or fewer left. `run` polls every 4 s (up to 20 min) for an unused one with >= 45 left (an older one expired on chain and lost a fee).
-- Blocks are full and ordered by tip: untipped opens all timed out from 2026-12-23 17:12 UTC (free, but nothing earned). `chainSubmitter` adds a market tip (75th percentile of recent opens x 1.2, max 0.3 FLOP). First tipped open landed 2026-12-24 01:26 UTC with 0.216.
+- Blocks are full and ordered by tip: untipped opens all timed out from 2026-12-23 17:12 UTC (free, but nothing earned). `chainSubmitter` adds a market tip (75th percentile of recent opens x 1.2, max 0.3 FLOP). First tipped open landed 2026-12-24 01:26 UTC with 0.216 and settled at 02:26: +0.328956 vouchers for 2.6325 FLOP (full session on the VPS).
 - Keep `walletEvidence` off: the SDK (0.18.0, same check in 0.19.0) freezes the journal on any tip.
 - The gateway catalog is slow or empty at times: the model entry is cached for a day in `.state/catalog.json`, stale copy used when the gateway fails.
 - A miner 5xx on `/session/turn`, `ack` or `checkpoint` ends the session; `recover` then settles the finished turns. Other failed turns wait for the refund.
 - "would pass the lifetime budget" at the end of a session is normal: it stops the SDK from buying a second channel.
-- Proven: channel `0x4ed36646...0266`, 14 turns in 45 min, +0.328817 vouchers for 2.4165 FLOP. Wallet 2026-12-23 13:26 UTC: 0.585901 vouchers, 4.17 FLOP.
+- Proven: channel `0x4ed36646...0266`, 14 turns in 45 min, +0.328817 vouchers for 2.4165 FLOP. Wallet 2026-12-24 02:26 UTC: 1.927638 vouchers, 1.87 FLOP (too little for a session, waiting for the faucet).
 - Older wallet `5Cabp9Fg...bvnm` (~5 FLOP, 4.3 vouchers): key only on the laptop, `C:/Users/hieu/Code/.secrets/`.
-- Not verified: a faucet refill made by the VPS, a full uncut session there, the ack retry on a real 502. Codex did not review the code written after the first PC sessions (VPS setup, watcher, 5xx and offer fixes).
+- Not verified: a faucet refill made by the VPS, the refill during a session, the ack retry on a real 502. Codex did not review the code written after the first PC sessions (VPS setup, watcher, 5xx and offer fixes).
 
 ## The product: FLOP Arena
 

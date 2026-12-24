@@ -97,6 +97,7 @@ async function balances(api, address) {
 const show = (b) => `${b.free.toFixed(4)} FLOP free, ${b.locked.toFixed(4)} locked, ${b.vouchers.toFixed(6)} Agent vouchers`
 
 // The faucet reconciles a claim by its nonce, so an unfinished claim always reuses the saved one.
+// An accepted claim is paid from a queue and followed by a receipt the SDK drops at its timeout, so wait long.
 async function claim(pair, minutes = 50, early = {}) {
   const file = join(STATE, 'claim-nonce')
   mkdirSync(STATE, { recursive: true })
@@ -104,7 +105,7 @@ async function claim(pair, minutes = 50, early = {}) {
   const nonce = readFileSync(file, 'utf8')
   const end = Date.now() + minutes * 60_000
   for (;;) {
-    const r = await claimTestnetAgentFunds(pair.address, { nonce, timeout: 90_000, sign: (m) => pair.sign(m) })
+    const r = await claimTestnetAgentFunds(pair.address, { nonce, timeout: 20 * 60_000, sign: (m) => pair.sign(m) })
     log('faucet:', r.outcome, r.amount ?? '', r.reason ?? '', r.error ?? '')
     if (r.success) return rmSync(file)
     // No HTTP status means the faucet never answered this nonce, so an earlier send of it may still pay.
