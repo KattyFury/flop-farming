@@ -31,7 +31,7 @@ Facts:
 - "would pass the lifetime budget" at the end of a session is normal: it stops the SDK from buying a second channel.
 - Proven: channel `0x4ed36646...0266`, 14 turns in 45 min, +0.328817 vouchers for 2.4165 FLOP. Wallet 2026-12-24 02:26 UTC: 1.927638 vouchers, 1.87 FLOP (too little for a session, waiting for the faucet).
 - Older wallet `5Cabp9Fg...bvnm` (~5 FLOP, 4.3 vouchers): key only on the laptop, `C:/Users/hieu/Code/.secrets/`.
-- Not verified: the separate refill process getting a grant (the VPS last got 10 FLOP on 2026-12-23 15:01 UTC, with the old code), the ack retry on a real 502. Codex did not review the code written after the first PC sessions (VPS setup, watcher, 5xx and offer fixes).
+- Not verified: the separate refill process getting a grant (the VPS last got 10 FLOP on 2026-12-23 15:01 UTC, with the old code), the ack retry on a real 502. Codex reviewed the tip, refill, pause and alert code on 2026-12-24, but not its last fixes.
 
 ## The product: FLOP Arena
 
