@@ -3,7 +3,7 @@
 //   node farm.mjs claim
 //   node farm.mjs recover
 //   node farm.mjs run [--sessions N] [--blocks N] [--max-flop 1.7] [--max-fee-x 120] [--quote]
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -62,7 +62,7 @@ function provider() {
       for (let i = 0; i < 120 && !ws.isConnected; i++) await sleep(500)
       if (method.startsWith('author_')) return send(method, ...rest)
       try {
-        return await within(send(method, ...rest), 30_000, method)
+        return await within(send(method, ...rest), 8_000 * (attempt + 1), method) // answers normally take 0.1 s
       } catch (error) {
         if (attempt >= 5 || !/connect|closure|no response/i.test(error?.message ?? '')) throw error
         await sleep(1000)
@@ -119,6 +119,38 @@ async function claim(pair, minutes = 50) {
   }
 }
 
+// The model's catalog entry: its identity (the SDK checks it on chain before every open) and G_n price, the same for all
+// miners. The gateway is slow and sometimes empty, so it is read once a day and the saved copy is used when that fails.
+const CATALOG = join(STATE, 'catalog.json')
+async function catalogEntry(maxAge = 86_400_000) {
+  const check = (entry) => cc.directModelFromCatalog(entry, entry['x-flop'].price_sources[0].miner_address) // throws when something is missing
+  let saved = null
+  try {
+    saved = JSON.parse(readFileSync(CATALOG, 'utf8'))
+    check(saved.entry)
+  } catch {
+    saved = null // not there yet, or damaged: read it again
+  }
+  if (saved && Date.now() - saved.at < maxAge) return saved.entry
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const r = await fetch(`${GATEWAY}/v1/models/${MODEL}`, { signal: AbortSignal.timeout(60_000) })
+      if (!r.ok) throw new Error(`HTTP ${r.status}`)
+      const entry = (await r.json()).data
+      check(entry)
+      mkdirSync(STATE, { recursive: true })
+      writeFileSync(`${CATALOG}.tmp`, JSON.stringify({ at: Date.now(), entry }))
+      renameSync(`${CATALOG}.tmp`, CATALOG)
+      return entry
+    } catch (error) {
+      log('catalog:', error?.message ?? error)
+      if (saved) return saved.entry
+      if (attempt === 10) throw error
+      await sleep(10_000)
+    }
+  }
+}
+
 // Vouchers of one channel are capped by the miner's rate x window, so rank by that, then by settle record.
 const history = new Map()
 async function rankMiners(api, maxFlop) {
@@ -134,7 +166,7 @@ async function rankMiners(api, maxFlop) {
     const count = (s) => past.filter((c) => c.status === s).length
     const settled = count('settled')
     return {
-      miner: x.offer.miner, endpoint: x.endpoint, window: Number(x.offer.maxDuration), escrow: Number(x.offer.minEscrow) / 1e18,
+      miner: x.offer.miner, endpoint: x.endpoint, expiry: Number(x.offer.expiry), window: Number(x.offer.maxDuration), escrow: Number(x.offer.minEscrow) / 1e18,
       rate: past[0]?.capGflopsPerSec ?? 0, settled, reliable: settled >= 10 && count('timedout') <= settled * 0.1,
     }
   }))
@@ -142,19 +174,22 @@ async function rankMiners(api, maxFlop) {
 }
 
 // Offers go stale within seconds, so look often and open at once. A session costs about the same with any miner, so wait up to
-// 20 minutes for one worth GOOD vouchers or more, then take the best one seen in the last look.
+// 20 minutes for one worth GOOD vouchers or more, then up to 10 more for any reliable one.
 const GOOD = 0.3
 async function pickMiner(api, maxFlop) {
+  const entry = await catalogEntry()
+  const identity = await identityFor(api, entry)
   for (const end = Date.now() + 20 * 60_000; ;) {
+    const late = Date.now() > end + 10 * 60_000
     try {
-      const [miners, catalog] = await Promise.all([rankMiners(api, maxFlop), cc.fetchCatalog(GATEWAY, fetch)])
-      const entry = catalog.find((m) => m.id === MODEL)
-      const listed = new Set(entry?.['x-flop'].price_sources.map((p) => p.miner_address))
-      const pick = miners.find((m) => listed.has(m.miner))
-      if (pick && (Date.now() > end || pick.rate * pick.window * TARIFF >= GOOD)) return { ...pick, entry }
-      if (Date.now() > end) throw new Error(`no reliable ${MODEL} miner takes ${maxFlop} FLOP or less right now`)
+      const miners = await rankMiners(api, maxFlop)
+      // A slow look can leave an offer too old, so compare with the chain again.
+      const head = miners.length ? (await api.rpc.chain.getHeader()).number.toNumber() : 0
+      const pick = miners.find((m) => m.expiry - head >= 40 && (Date.now() > end || m.rate * m.window * TARIFF >= GOOD))
+      if (pick) return { ...pick, entry, identity }
+      if (late) throw new Error(`no reliable ${MODEL} miner takes ${maxFlop} FLOP or less right now`)
     } catch (error) {
-      if (Date.now() > end) throw error
+      if (late) throw error
     }
     await sleep(4000)
   }
@@ -211,7 +246,7 @@ async function settle(api, record) {
   const { block, channel } = await rt.channel(id)
   const cap = capOf(channel)
   if (claim.aggregateGn > cap * (block - channel.authoredOpenedAt)) throw new Error('the rate cap does not cover the verified work yet; run recover again later')
-  const identity = await identityFor(api, (await cc.fetchCatalog(GATEWAY, fetch)).find((m) => m.id === MODEL))
+  const identity = await identityFor(api, await catalogEntry(Infinity)) // the model's identity does not change; its root is read on chain
   const key = cc.SessionKey.fromSeed(Buffer.from(record.sessionSeed.slice(2), 'hex'))
   const info = await rt.infoProof(channel.enclaveKey, identity)
   const withKey = (input, init) => {
@@ -286,7 +321,7 @@ async function session(api, pair, opts, spent) {
   const maxFlop = Number(opts['max-flop'])
   const [slices, before] = await Promise.all([docSlices(), balances(api, pair.address)])
   const pick = await pickMiner(api, maxFlop)
-  const model = { ...cc.directModelFromCatalog(pick.entry, pick.miner), identity: await identityFor(api, pick.entry) }
+  const model = { ...cc.directModelFromCatalog(pick.entry, pick.entry['x-flop'].price_sources[0].miner_address), identity: pick.identity }
 
   const blocks = Math.min(Number(opts.blocks ?? pick.window), pick.window - MARGIN_BLOCKS)
   const fee = Number((await api.query.transactionPayment.nextFeeMultiplier()).toBigInt()) / 1e18
