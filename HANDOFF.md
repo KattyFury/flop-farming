@@ -57,6 +57,7 @@ Known issues: `judgeMiner` passes miners that leave most sessions open (e.g. `fl
 
 ## Next
 
+- Farm: confirm the first grant through the new claim code: `ssh vps "docker logs --tail 20 flop-farm-refill-1"` should show `claim 202`, then `faucet: paid`, then a session in `flop-farm-farm-1`. At 2026-12-27 03:34 UTC still "Claim capacity full"; one request got past it at 02:42 and met `signing_held`.
 - Per-agent models: the app accepts only qwen/qwen3-8b (`server/flop.ts` MODEL, `miner-check.ts` MODEL_HASH). Map feed hashes to model names + live miners first, then get Hiếu's approval.
 - Update the VPS agent install: `app.tgz` into `/opt/arena-agent/app`, `docker compose build && docker compose up -d`.
 - When a cheap miner (~0.1 FLOP) serves again: `bun run scripts/flop-proof.ts` (real FLOP, cap 2), record cost per question here.
