@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import './socket.mjs'
-import { claimTestnetAgentFunds, computeChannel as cc } from '@flop-labs/sdk'
+import { computeChannel as cc, d10AgentClaimMessage } from '@flop-labs/sdk'
 import { ApiPromise, WsProvider } from '@polkadot/api'
 import { Keyring } from '@polkadot/keyring'
 import { cryptoWaitReady } from '@polkadot/util-crypto'
@@ -21,6 +21,7 @@ const OUT = join(HERE, 'out')
 const RPC = 'wss://testnet.flop.network'
 const GENESIS = '0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800'
 const GATEWAY = 'https://gateway.testnet.flop.network'
+const FAUCET = 'https://faucet.flop.network/v1/testnet/agent-claims'
 const INDEXER = 'https://flop.mintfleet.app'
 const EXPLORER = 'https://testnet.flopscan.io'
 const DOCS = 'https://docs.flop.network/llms-full.txt'
@@ -97,24 +98,50 @@ async function balances(api, address) {
 
 const show = (b) => `${b.free.toFixed(4)} FLOP free, ${b.locked.toFixed(4)} locked, ${b.vouchers.toFixed(6)} Agent vouchers`
 
-// The faucet reconciles a claim by its nonce, so an unfinished claim always reuses the saved one.
-// An accepted claim is paid from a queue and followed by a receipt the SDK drops at its timeout, so wait long.
+// The faucet reconciles a claim by its nonce, so an unfinished claim always reuses the saved one. A claim that gets past
+// the busy front door is answered with a receipt; the grant is then followed by that receipt, not by a new request.
+// Not the SDK's claim: it drops the receipt at the first gateway error, and getting in again can take many hours.
+const CLAIM = join(STATE, 'claim.json')
 async function claim(pair) {
-  const file = join(STATE, 'claim-nonce')
   mkdirSync(STATE, { recursive: true })
-  if (!existsSync(file)) writeFileSync(file, String(Date.now()), { flag: 'wx' })
-  const nonce = readFileSync(file, 'utf8')
+  const save = (c) => {
+    writeFileSync(`${CLAIM}.tmp`, JSON.stringify(c))
+    renameSync(`${CLAIM}.tmp`, CLAIM)
+    return c
+  }
+  let c = existsSync(CLAIM) ? JSON.parse(readFileSync(CLAIM, 'utf8')) : save({ nonce: String(Date.now()) })
+  let last, times = 0
+  const say = (text) => { // a busy faucet answers the same for hours
+    if (text !== last || ++times % 100 === 0) log('faucet:', text)
+    if (text !== last) [last, times] = [text, 0]
+  }
   for (;;) {
-    const r = await claimTestnetAgentFunds(pair.address, { nonce, timeout: 20 * 60_000, sign: (m) => pair.sign(m) })
-    log('faucet:', r.outcome, r.amount ?? '', r.reason ?? '', r.error ?? '')
-    if (r.success) return rmSync(file)
-    // No HTTP status means the faucet never answered this nonce, so an earlier send of it may still pay.
-    const later = r.outcome === 'unknown' || r.action === 'retry_later' || r.status === undefined
-    if (!later) {
-      rmSync(file)
+    let status = 0, body = {}, wait
+    try {
+      const signature = '0x' + Buffer.from(pair.sign(d10AgentClaimMessage(pair.address, c.nonce))).toString('hex')
+      const r = c.receipt
+        ? await fetch(`${FAUCET}/status`, { redirect: 'error', cache: 'no-store', headers: { authorization: `Bearer ${c.receipt}` }, signal: AbortSignal.timeout(60_000) })
+        : await fetch(FAUCET, { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(120_000),
+          body: JSON.stringify({ address: pair.address, nonce: c.nonce, signature, async: true }) })
+      status = r.status
+      wait = Number(r.headers.get('retry-after')) || undefined
+      body = (await r.json().catch(() => null)) ?? {} // a gateway error page is not JSON
+    } catch (error) {
+      body = { error: error?.message }
+    }
+    if (status === 200 && body.success === true && body.amount > 0 && /^0x[0-9a-f]{64}$/i.test(body.txHash) && (!c.receipt || ['included', 'finalized'].includes(body.status))) {
+      log('faucet: paid', body.amount, 'FLOP', body.txHash)
+      return rmSync(CLAIM)
+    }
+    say(`${c.receipt ? 'receipt' : 'claim'} ${status} ${body.status ?? body.reason ?? ''} ${body.error ?? ''}`)
+    const no = status >= 400 && status < 500 && ![408, 425, 429].includes(status)
+    if (!c.receipt && status === 202 && /^0x[0-9a-f]{32}$/.test(body.receipt)) c = save({ ...c, receipt: body.receipt })
+    else if (c.receipt && no) c = save({ nonce: c.nonce }) // the faucet no longer takes this receipt: ask by nonce again
+    else if (no || (status === 502 && body.reason === 'transfer_failed') || (!c.receipt && body.reason === 'transfer_preparation_failed')) {
+      rmSync(CLAIM)
       throw new Error('the faucet refused this claim')
     }
-    await sleep((Math.max(r.retryAfterSeconds ?? 60, 20) + Math.random() * 10) * 1000)
+    await sleep((Math.max(wait ?? 30, 10) + Math.random() * 5) * 1000) // 10 s is the faucet's own limit per client
   }
 }
 

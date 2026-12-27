@@ -1,6 +1,6 @@
 # HANDOFF: flop-farming
 
-Current state, 2026-12-24. Repo = former `floplabs-arena` + `floplabs_guide` (in `technocore/`). The site arena.0xhieu.xyz, VPS folder and
+Current state, 2026-12-27. Repo = former `floplabs-arena` + `floplabs_guide` (in `technocore/`). The site arena.0xhieu.xyz, VPS folder and
 compose names did not change. Public repo.
 
 ## Voucher farming: `farm/`, runs 24/7 on the VPS
@@ -18,9 +18,9 @@ One session = settle lost channels, wait for 3.6 FLOP, open one channel, FAQ-wri
 Facts:
 - Vouchers = min(FLOP paid, 2e-8 x verified G_n). A close settles only G_n <= miner rate cap x blocks elapsed, so one full window (2400 blocks, ~80 min) beats short sessions.
 - A session costs 1.25 FLOP escrow + ~1.17 FLOP opening fee (x100 multiplier) for ~0.3 vouchers. A failed on-chain open still costs the fee.
-- Faucet: first claim 5 FLOP; a refill needs >= 0.425 FLOP paid to miners since the last grant, gives 2x the spend, at least 10; cap 100 per 24 h. Often 503 busy; `claim` retries with the same nonce.
-- An accepted claim waits in the faucet's queue behind a receipt the SDK drops at its timeout. With 90 s, claims accepted on 2026-12-24 at 03:19, 03:38 and 03:44 UTC were lost; now 20 min.
-- Live faucet state: `https://faucet.flop.network/limits`. `signingHeld: true` or `queue.accepting: false` = nobody gets a grant, wait.
+- Faucet: first claim 5 FLOP; a refill needs >= 0.425 FLOP paid to miners since the last grant, gives 2x the spend, at least 10; cap 100 per 24 h. The front door answers 503 "Claim capacity full" to nearly every request for hours, even while `/limits` shows a free queue.
+- `claim` is our own code, not the SDK's: the SDK drops the claim receipt at the first 502, so grants were paid but never confirmed. From 2026-12-25 13:59 UTC the farm repeated an already paid nonce for 36 h and starved. Now `.state/claim.json` keeps nonce + receipt and polls `/status` until a definite answer, also after a restart.
+- Live faucet state: `https://faucet.flop.network/limits`. `signingHeld: true` / `queue.accepting: false` flips on and off within a minute or two: just retry.
 - `refill` claims every grant the sessions earned until the wallet holds 50 FLOP (~19 sessions), so a closed faucet does not stop the farm.
 - After failed runs `loop.sh` pauses 2 min, doubling to ~2 h: a failed open costs its fee, and an empty wallet with nothing paid to miners gets no refill.
 - Offers are signed for ~50 blocks and the SDK refuses 30 or fewer left. `run` polls every 4 s (up to 20 min) for an unused one with >= 45 left (an older one expired on chain and lost a fee).
@@ -29,9 +29,9 @@ Facts:
 - The gateway catalog is slow or empty at times: the model entry is cached for a day in `.state/catalog.json`, stale copy used when the gateway fails.
 - A miner 5xx on `/session/turn`, `ack` or `checkpoint` ends the session; `recover` then settles the finished turns. Other failed turns wait for the refund.
 - "would pass the lifetime budget" at the end of a session is normal: it stops the SDK from buying a second channel.
-- Proven: channel `0x4ed36646...0266`, 14 turns in 45 min, +0.328817 vouchers for 2.4165 FLOP. Wallet 2026-12-24 02:26 UTC: 1.927638 vouchers, 1.87 FLOP (too little for a session, waiting for the faucet).
+- Proven: channel `0x4ed36646...0266`, 14 turns in 45 min, +0.328817 vouchers for 2.4165 FLOP. Wallet 2026-12-27 02:05 UTC: 3.179984 vouchers, 1.86 FLOP (too little for a session, waiting for the faucet).
 - Older wallet `5Cabp9Fg...bvnm` (~5 FLOP, 4.3 vouchers): key only on the laptop, `C:/Users/hieu/Code/.secrets/`.
-- Not verified: the separate refill process getting a grant (the VPS last got 10 FLOP on 2026-12-23 15:01 UTC, with the old code), the ack retry on a real 502. Codex reviewed the tip, refill, pause and alert code on 2026-12-24, but not its last fixes.
+- Not verified: a real grant through the new claim code (deployed 2026-12-27 02:16 UTC, scripted faucet answers pass; Codex reviewed it before its last fixes), the ack retry on a real 502.
 
 ## The product: FLOP Arena
 
