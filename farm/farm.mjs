@@ -3,7 +3,7 @@
 //   node farm.mjs claim
 //   node farm.mjs refill   (claim unless the wallet holds the reserve)
 //   node farm.mjs recover
-//   node farm.mjs run [--sessions N] [--blocks N] [--max-flop 1.7] [--max-fee-x 120] [--quote]
+//   node farm.mjs run [--sessions N] [--blocks N] [--max-flop 1.3] [--max-fee-x 120] [--quote]
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -160,42 +160,36 @@ async function refill(api, pair) {
   if ((await balances(api, pair.address)).free < RESERVE) await claim(pair) // refused = nothing paid to a miner since the last grant, or the daily cap
 }
 
-// Blocks are full and the pool is ordered by tip: without one a transaction expires unsent. Pay a little above what
-// three out of four recent channel opens paid (nothing when they paid nothing), at most MAX_TIP. The offer is ageing meanwhile: be quick.
-const MAX_TIP = 0.3
-async function marketTip(api) {
-  try {
-    const read = async () => {
-      const head = (await api.rpc.chain.getHeader()).number.toNumber()
-      return Promise.all([0, 1, 2, 3, 4, 5].map(async (i) => api.rpc.chain.getBlock(await api.rpc.chain.getBlockHash(head - i))))
-    }
-    const blocks = await within(read(), 8_000, 'tips')
-    const tips = blocks.flatMap((b) => b.block.extrinsics).filter((x) => x.method.section === 'computeChannel' && x.method.method.startsWith('open'))
-      .map((x) => flop(x.tip.toBigInt())).sort((a, b) => a - b)
-    if (!tips.length) throw new Error('no recent opens')
-    return Math.min(MAX_TIP, tips[Math.floor(tips.length * 0.75)] * 1.2)
-  } catch (error) {
-    log('tips not read:', error?.message ?? error)
-    return 0.2
-  }
-}
+// A transaction without a tip expires unsent, but a bigger one buys nothing: measured 2026-12-28 on 1,300 finished opens,
+// 0.06 and 0.6 FLOP both landed about 55-60% of the time.
+const TIP = 0.1
 
 // The SDK has no tip option, so the tip is added where polkadot.js signs. Its optional `walletEvidence` accounting
 // freezes the journal on any tip, so the farm leaves that off; transactions are still reconciled by finalized outcome.
 const tipping = new WeakSet()
+let stale = false // the last open was not sent: its offer was too old
 function chainSubmitter(api) {
   const tx = Object.getPrototypeOf(api.tx.system.remark('0x'))
   if (!tipping.has(tx)) {
     tipping.add(tx)
     const { signAsync, signAndSend } = tx
-    const tipped = async (options) => {
-      const tip = await marketTip(api)
-      log(`tip ${tip.toFixed(4)} FLOP`)
-      return { ...options, tip: atoms(tip) }
+    const tipped = async (call, options) => {
+      // The chain takes an open only in the last block of its era (765 of 765 measured). The SDK signs for 64 blocks, but an
+      // offer has ~40 left, and an open that lands after the offer expired fails and still costs the fee. With 16 blocks it
+      // lands within 30 seconds or drops out of the pool for free.
+      const offer = call.method.section === 'computeChannel' && /^openChannelWith/.test(call.method.method) && call.method.args[0]
+      if (!offer) return { ...options, tip: atoms(TIP) }
+      const birth = (await api.rpc.chain.getHeader(options.blockHash)).number.toNumber()
+      const left = Number(offer.expiry.toString()) - birth
+      if (!(left >= 16)) {
+        stale = true
+        throw new Error(`the offer has only ${left} blocks left, not sent`)
+      }
+      return { ...options, era: api.registry.createType('ExtrinsicEra', { current: birth, period: 16 }), tip: atoms(TIP) }
     }
-    tx.signAsync = async function (signer, options) { return signAsync.call(this, signer, await tipped(options)) }
+    tx.signAsync = async function (signer, options) { return signAsync.call(this, signer, await tipped(this, options)) }
     tx.signAndSend = async function (signer, options, callback) {
-      return typeof options === 'function' ? signAndSend.call(this, signer, await tipped({}), options) : signAndSend.call(this, signer, await tipped(options), callback)
+      return typeof options === 'function' ? signAndSend.call(this, signer, await tipped(this, {}), options) : signAndSend.call(this, signer, await tipped(this, options), callback)
     }
   }
   return new cc.FlopChainSubmitter(api, pair, true)
@@ -417,6 +411,7 @@ async function session(api, pair, opts, spent) {
   const rt = await runtime(api, pick.miner, pick.endpoint)
   writeFileSync(ENDPOINTS, JSON.stringify({ ...endpoints(), [pick.miner]: pick.endpoint }, null, 2))
   let opens = 0
+  stale = false
   const live = await cc.LongSession.open({
     api, submitter, journal, runtime: rt, miner: pick.miner, endpoint: pick.endpoint, indexerUrl: INDEXER, modelIdentity: model.identity,
     windowSeconds: pick.window * 2, minOfferWindowSeconds: TURN_SECONDS * 2, maxLockSeconds: 4 * 3600,
@@ -464,7 +459,7 @@ async function session(api, pair, opts, spent) {
     const report = await live.close()
     lost = report.channels.some((x) => x.state !== 'closed')
   }
-  if (!opens) return false // the offer was gone before anything was bought
+  if (!opens || stale) return false // the offer was gone before anything was bought
   if (lost) await recover(api, pair)
   const after = await balances(api, pair.address)
   log(`after: ${show(after)}`)
@@ -476,7 +471,7 @@ async function session(api, pair, opts, spent) {
 const { positionals: [command = 'status'], values: opts } = parseArgs({
   allowPositionals: true,
   options: {
-    sessions: { type: 'string', default: '1' }, blocks: { type: 'string' }, 'max-flop': { type: 'string', default: '1.7' },
+    sessions: { type: 'string', default: '1' }, blocks: { type: 'string' }, 'max-flop': { type: 'string', default: '1.3' },
     'max-fee-x': { type: 'string', default: '120' }, quote: { type: 'boolean', default: false },
   },
 })
@@ -491,9 +486,9 @@ try {
     log(show(await balances(api, pair.address)))
   } else if (command === 'run') {
     for (let i = 0; i < Number(opts.sessions); i++) {
-      // Escrow plus the opening fee (~1.2 FLOP at x100) and tip must fit; otherwise wait for `refill`.
+      // Escrow plus the opening fee (1.17 FLOP at x100) and tip must fit; otherwise wait for `refill`.
       const spent = opts.quote ? 0n : await recover(api, pair)
-      const need = Number(opts['max-flop']) + 1.6 + MAX_TIP
+      const need = Number(opts['max-flop']) + 0.0117 * Number(opts['max-fee-x']) + TIP
       const enough = async () => opts.quote || (await balances(api, pair.address)).free >= need
       if (!(await enough())) {
         log(`waiting for ${need} FLOP`)

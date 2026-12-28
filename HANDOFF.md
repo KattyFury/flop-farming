@@ -25,7 +25,7 @@ Facts:
 - `refill` claims every grant the sessions earned until the wallet holds 50 FLOP (~19 sessions), so a closed faucet does not stop the farm.
 - After failed runs `loop.sh` pauses 2 min, doubling to ~2 h: a failed open costs its fee, and an empty wallet with nothing paid to miners gets no refill.
 - Offers are signed for ~50 blocks and the SDK refuses 30 or fewer left. `run` polls every 4 s (up to 20 min) for an unused one with >= 45 left (an older one expired on chain and lost a fee).
-- Blocks are full and ordered by tip: untipped opens all timed out from 2026-12-23 17:12 UTC (free, but nothing earned). `chainSubmitter` adds a market tip (75th percentile of recent opens x 1.2, max 0.3 FLOP). First tipped open landed 2026-12-24 01:26 UTC with 0.216 and settled at 02:26: +0.328956 vouchers for 2.6325 FLOP (full session on the VPS).
+- Opens land only in the last block of their era (765 of 765 on 2026-12-28), and only 55-60% land at all, whether the tip is 0.06 or 0.6 FLOP. Untipped ones never landed (from 2026-12-23). So `chainSubmitter` signs opens for 16 blocks with a fixed 0.1 tip: lands within 30 s or expires for free. The SDK default (64 blocks) outlives the offer: `OfferExpired` cost 1.33 FLOP on 2026-12-28.
 - Keep `walletEvidence` off: the SDK (0.18.0, same check in 0.19.0) freezes the journal on any tip.
 - The gateway catalog is slow or empty at times: the model entry is cached for a day in `.state/catalog.json`, stale copy used when the gateway fails.
 - A miner 5xx on `/session/turn`, `ack` or `checkpoint` ends the session; `recover` then settles the finished turns. Other failed turns wait for the refund.
