@@ -30,8 +30,9 @@ Facts:
 - The gateway catalog is slow or empty at times: the model entry is cached for a day in `.state/catalog.json`, stale copy used when the gateway fails.
 - A miner 5xx on `/session/turn`, `ack` or `checkpoint` ends the session; `recover` then settles the finished turns. Other failed turns wait for the refund.
 - "would pass the lifetime budget" at the end of a session is normal: it stops the SDK from buying a second channel.
+- Miner filter: at least 10 settled and timed-out <= 25% of settled among the last 100 channels. It was 10% until 2026-12-28 12:23 UTC, when none of the 5 miners seen passed (best: miner46, 21%).
 - Proven: channel `0x4ed36646...0266`, 14 turns in 45 min, +0.328817 vouchers for 2.4165 FLOP. Wallet 2026-12-27 02:05 UTC: 3.179984 vouchers, 1.86 FLOP (too little for a session, waiting for the faucet).
-- Older wallet `5Cabp9Fg...bvnm` (~5 FLOP, 4.3 vouchers): key only on the laptop, `C:/Users/hieu/Code/.secrets/`.
+- Older wallet `5Cabp9Fg...bvnm`: 1.53 FLOP left, 4.3 vouchers. Key: `keys.env` `FLOP_TESTNET_KEYSTORE` / `_PASSWORD` (on the PC too). It sent 3 FLOP to the farm wallet 2026-12-28 12:19 UTC (approved by Hiếu) because the faucet had not paid.
 - Not verified: a real grant through the claim code (the nonce re-send of 2026-12-28 passes 16 scripted faucet answers, two Codex rounds, on the VPS since 07:54 UTC), the ack retry on a real 502.
 
 ## The product: FLOP Arena

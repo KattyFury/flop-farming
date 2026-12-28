@@ -249,7 +249,7 @@ async function rankMiners(api, maxFlop) {
     const settled = count('settled')
     return {
       miner: x.offer.miner, endpoint: x.endpoint, expiry: Number(x.offer.expiry), window: Number(x.offer.maxDuration), escrow: Number(x.offer.minEscrow) / 1e18,
-      rate: past[0]?.capGflopsPerSec ?? 0, settled, reliable: settled >= 10 && count('timedout') <= settled * 0.1,
+      rate: past[0]?.capGflopsPerSec ?? 0, settled, reliable: settled >= 10 && count('timedout') <= settled * 0.25,
     }
   }))
   return rows.filter((r) => r.reliable && r.rate > 0).sort((a, b) => b.rate * b.window - a.rate * a.window)
