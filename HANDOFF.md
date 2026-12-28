@@ -8,18 +8,18 @@ compose names did not change. Public repo.
 `/opt/flop-farm`, containers `flop-farm-farm-1` (one session after another, `loop.sh`), `flop-farm-refill-1` (faucet) and `flop-farm-watch-1` (alert). No human step.
 One session = settle lost channels, wait for 2.8 FLOP, open one channel, FAQ-writing turns over the public FLOP docs, close.
 
-- **One wallet, one farm process** (`refill` only signs claims, so it may run beside it). Never `run`, `claim` or `recover` on a PC while the VPS farm is up. `cd farm && npm ci && node farm.mjs status` is fine.
+- **One wallet, one farm process** (`refill` only signs claims, so it may run beside it). Never `run`, `claim` or `recover` on a PC while the VPS farm is up. Wallet: `ssh vps "docker exec flop-farm-refill-1 node farm.mjs status"`.
 - Log: `ssh vps "docker logs --tail 30 flop-farm-farm-1"`. Stop / start: `ssh vps "cd /opt/flop-farm && docker compose stop"` / `docker compose up -d`.
 - Update: copy the files there with LF line ends, `docker compose restart farm` only when the log is not inside a session.
 - Alert: one @grow_social_agent message per stall of 6 h without new vouchers (`farm/watch.mjs`, send only). None while the wallet is empty and the faucet is closed.
-- Secrets: PC `keys.env` `FLOP_FARMING_ADDRESS` / `_MNEMONIC`; VPS `keys.env` (mnemonic only) and `watch.env` (bot token).
+- Secrets: VPS `keys.env` (`FLOP_FARMING_MNEMONIC`) and `watch.env` (bot token). `FLOP_FARMING_MNEMONIC` is missing from `keys.env` on the PC `DESKTOP-6BCAAVP` (2026-12-28; laptop not checked).
 - `.state/` holds the spend journal with session keys: never delete it while a channel is open.
 
 Facts:
 - Vouchers = min(FLOP paid, 2e-8 x verified G_n). A close settles only G_n <= miner rate cap x blocks elapsed, so one full window (2400 blocks, ~80 min) beats short sessions.
 - A session costs 1.25 FLOP escrow + ~1.17 FLOP opening fee (x100 multiplier) for ~0.3 vouchers. A failed on-chain open still costs the fee.
 - Faucet: first claim 5 FLOP; a refill needs >= 0.425 FLOP paid to miners since the last grant, gives 2x the spend, at least 10; cap 100 per 24 h. The front door answers 503 "Claim capacity full" to nearly every request for hours, even while `/limits` shows a free queue.
-- `claim` is our own code, not the SDK's: the SDK drops the claim receipt at the first 502, so grants were paid but never confirmed. From 2026-12-25 13:59 UTC the farm repeated an already paid nonce for 36 h and starved. Now `.state/claim.json` keeps nonce + receipt and polls `/status` until a definite answer, also after a restart.
+- `claim` is our own code: the SDK drops the receipt at the first 502, so grants were paid but never confirmed. `.state/claim.json` keeps nonce + receipt across restarts until a definite answer.
 - `/status` can fail for one receipt for days: ours (accepted 2026-12-27 04:12 UTC) got Cloudflare 502 for 25 h while an unknown receipt got a clean 404, and nothing was paid. So after each failed status call `claim` re-sends the same nonce too; a refusal while a receipt is held ends the claim only after 24 h.
 - Live faucet state: `https://faucet.flop.network/limits`. `signingHeld: true` / `queue.accepting: false` flips on and off within a minute or two: just retry.
 - `refill` claims every grant the sessions earned until the wallet holds 50 FLOP (~19 sessions), so a closed faucet does not stop the farm.
@@ -31,9 +31,9 @@ Facts:
 - A miner 5xx on `/session/turn`, `ack` or `checkpoint` ends the session; `recover` then settles the finished turns. Other failed turns wait for the refund.
 - "would pass the lifetime budget" at the end of a session is normal: it stops the SDK from buying a second channel.
 - Miner filter: at least 10 settled and timed-out <= 25% of settled among the last 100 channels. It was 10% until 2026-12-28 12:23 UTC, when none of the 5 miners seen passed (best: miner46, 21%).
-- Proven: channel `0x4ed36646...0266`, 14 turns in 45 min, +0.328817 vouchers for 2.4165 FLOP. Wallet 2026-12-27 02:05 UTC: 3.179984 vouchers, 1.86 FLOP (too little for a session, waiting for the faucet).
-- Older wallet `5Cabp9Fg...bvnm`: 1.53 FLOP left, 4.3 vouchers. Key: `keys.env` `FLOP_TESTNET_KEYSTORE` / `_PASSWORD` (on the PC too). It sent 3 FLOP to the farm wallet 2026-12-28 12:19 UTC (approved by Hiếu) because the faucet had not paid.
-- Not verified: a real grant through the claim code (the nonce re-send of 2026-12-28 passes 16 scripted faucet answers, two Codex rounds, on the VPS since 07:54 UTC), the ack retry on a real 502.
+- Best session so far: 14 turns in 45 min, +0.328817 vouchers for 2.4165 FLOP (channel `0x4ed36646...0266`).
+- Older wallet `5Cabp9Fg...bvnm`: 1.53 FLOP, 4.3 vouchers, key in `keys.env` `FLOP_TESTNET_KEYSTORE` / `_PASSWORD`. Hiếu approved one 3 FLOP top-up on 2026-12-28 (done); ask before another.
+- Not verified: a real grant through the claim code (passes 16 scripted faucet answers), the ack retry on a real 502, the farm changes made after the one Codex review of 2026-12-28.
 
 ## The product: FLOP Arena
 
