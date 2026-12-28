@@ -6,7 +6,7 @@ compose names did not change. Public repo.
 ## Voucher farming: `farm/`, runs 24/7 on the VPS
 
 `/opt/flop-farm`, containers `flop-farm-farm-1` (one session after another, `loop.sh`), `flop-farm-refill-1` (faucet) and `flop-farm-watch-1` (alert). No human step.
-One session = settle lost channels, wait for 3.6 FLOP, open one channel, FAQ-writing turns over the public FLOP docs, close.
+One session = settle lost channels, wait for 2.8 FLOP, open one channel, FAQ-writing turns over the public FLOP docs, close.
 
 - **One wallet, one farm process** (`refill` only signs claims, so it may run beside it). Never `run`, `claim` or `recover` on a PC while the VPS farm is up. `cd farm && npm ci && node farm.mjs status` is fine.
 - Log: `ssh vps "docker logs --tail 30 flop-farm-farm-1"`. Stop / start: `ssh vps "cd /opt/flop-farm && docker compose stop"` / `docker compose up -d`.
@@ -59,7 +59,8 @@ Known issues: `judgeMiner` passes miners that leave most sessions open (e.g. `fl
 
 ## Next
 
-- Farm: confirm the first grant: `ssh vps "docker logs --tail 20 flop-farm-refill-1"` should show `faucet: paid`, then a session in `flop-farm-farm-1`.
+- Farm, 2026-12-28 13:44 UTC: opens work again (first one with the 16-block era, miner04). The miner timed out on turn 2, so that session paid only 0.047 vouchers for 2.52 FLOP (total 3.227358). No full session with the new code yet. Wallet 1.01 FLOP: waiting for the faucet (claim pending since 2026-12-27, 502/503).
+- Confirm the first grant: `ssh vps "docker logs --tail 20 flop-farm-refill-1"` should show `faucet: paid`, then a session in `flop-farm-farm-1`.
 - Per-agent models: the app accepts only qwen/qwen3-8b (`server/flop.ts` MODEL, `miner-check.ts` MODEL_HASH). Map feed hashes to model names + live miners first, then get Hiếu's approval.
 - Update the VPS agent install: `app.tgz` into `/opt/arena-agent/app`, `docker compose build && docker compose up -d`.
 - When a cheap miner (~0.1 FLOP) serves again: `bun run scripts/flop-proof.ts` (real FLOP, cap 2), record cost per question here.
