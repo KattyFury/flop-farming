@@ -1,6 +1,6 @@
 # HANDOFF: flop-farming
 
-Current state, 2026-12-27. Repo = former `floplabs-arena` + `floplabs_guide` (in `technocore/`). The site arena.0xhieu.xyz, VPS folder and
+Current state, 2026-12-28. Repo = former `floplabs-arena` + `floplabs_guide` (in `technocore/`). The site arena.0xhieu.xyz, VPS folder and
 compose names did not change. Public repo.
 
 ## Voucher farming: `farm/`, runs 24/7 on the VPS
@@ -20,6 +20,7 @@ Facts:
 - A session costs 1.25 FLOP escrow + ~1.17 FLOP opening fee (x100 multiplier) for ~0.3 vouchers. A failed on-chain open still costs the fee.
 - Faucet: first claim 5 FLOP; a refill needs >= 0.425 FLOP paid to miners since the last grant, gives 2x the spend, at least 10; cap 100 per 24 h. The front door answers 503 "Claim capacity full" to nearly every request for hours, even while `/limits` shows a free queue.
 - `claim` is our own code, not the SDK's: the SDK drops the claim receipt at the first 502, so grants were paid but never confirmed. From 2026-12-25 13:59 UTC the farm repeated an already paid nonce for 36 h and starved. Now `.state/claim.json` keeps nonce + receipt and polls `/status` until a definite answer, also after a restart.
+- `/status` can fail for one receipt for days: ours (accepted 2026-12-27 04:12 UTC) got Cloudflare 502 for 25 h while an unknown receipt got a clean 404, and nothing was paid. So after each failed status call `claim` re-sends the same nonce too; a refusal while a receipt is held ends the claim only after 24 h.
 - Live faucet state: `https://faucet.flop.network/limits`. `signingHeld: true` / `queue.accepting: false` flips on and off within a minute or two: just retry.
 - `refill` claims every grant the sessions earned until the wallet holds 50 FLOP (~19 sessions), so a closed faucet does not stop the farm.
 - After failed runs `loop.sh` pauses 2 min, doubling to ~2 h: a failed open costs its fee, and an empty wallet with nothing paid to miners gets no refill.
@@ -31,7 +32,7 @@ Facts:
 - "would pass the lifetime budget" at the end of a session is normal: it stops the SDK from buying a second channel.
 - Proven: channel `0x4ed36646...0266`, 14 turns in 45 min, +0.328817 vouchers for 2.4165 FLOP. Wallet 2026-12-27 02:05 UTC: 3.179984 vouchers, 1.86 FLOP (too little for a session, waiting for the faucet).
 - Older wallet `5Cabp9Fg...bvnm` (~5 FLOP, 4.3 vouchers): key only on the laptop, `C:/Users/hieu/Code/.secrets/`.
-- Not verified: a real grant through the new claim code (deployed 2026-12-27 02:16 UTC, scripted faucet answers pass; Codex reviewed it before its last fixes), the ack retry on a real 502.
+- Not verified: a real grant through the claim code (the nonce re-send of 2026-12-28 passes 16 scripted faucet answers, two Codex rounds, NOT on the VPS yet), the ack retry on a real 502.
 
 ## The product: FLOP Arena
 
@@ -57,7 +58,7 @@ Known issues: `judgeMiner` passes miners that leave most sessions open (e.g. `fl
 
 ## Next
 
-- Farm: confirm the first grant through the new claim code: `ssh vps "docker logs --tail 20 flop-farm-refill-1"` should show `claim 202`, then `faucet: paid`, then a session in `flop-farm-farm-1`. At 2026-12-27 03:34 UTC still "Claim capacity full"; one request got past it at 02:42 and met `signing_held`.
+- Farm: put `farm/farm.mjs` of 2026-12-28 on the VPS (LF), `docker compose restart refill`, then `ssh vps "docker logs --tail 20 flop-farm-refill-1"` should show `faucet: paid`, then a session in `flop-farm-farm-1`.
 - Per-agent models: the app accepts only qwen/qwen3-8b (`server/flop.ts` MODEL, `miner-check.ts` MODEL_HASH). Map feed hashes to model names + live miners first, then get Hiếu's approval.
 - Update the VPS agent install: `app.tgz` into `/opt/arena-agent/app`, `docker compose build && docker compose up -d`.
 - When a cheap miner (~0.1 FLOP) serves again: `bun run scripts/flop-proof.ts` (real FLOP, cap 2), record cost per question here.

@@ -99,7 +99,8 @@ async function balances(api, address) {
 const show = (b) => `${b.free.toFixed(4)} FLOP free, ${b.locked.toFixed(4)} locked, ${b.vouchers.toFixed(6)} Agent vouchers`
 
 // The faucet reconciles a claim by its nonce, so an unfinished claim always reuses the saved one. A claim that gets past
-// the busy front door is answered with a receipt; the grant is then followed by that receipt, not by a new request.
+// the busy front door is answered with a receipt; the grant is then followed by that receipt. The status page can fail for
+// one receipt for days (2026-12-27: 502 for 25 h), so after each such failure the same nonce is sent again as well.
 // Not the SDK's claim: it drops the receipt at the first gateway error, and getting in again can take many hours.
 const CLAIM = join(STATE, 'claim.json')
 async function claim(pair) {
@@ -110,16 +111,17 @@ async function claim(pair) {
     return c
   }
   let c = existsSync(CLAIM) ? JSON.parse(readFileSync(CLAIM, 'utf8')) : save({ nonce: String(Date.now()) })
-  let last, times = 0
-  const say = (text) => { // a busy faucet answers the same for hours
-    if (text !== last || ++times % 100 === 0) log('faucet:', text)
-    if (text !== last) [last, times] = [text, 0]
+  const said = {}
+  const say = (kind, text) => { // a busy faucet answers the same for hours
+    const s = said[kind] ??= { times: 0 }
+    if (text !== s.last || ++s.times % 100 === 0) log('faucet:', kind, text)
+    if (text !== s.last) said[kind] = { last: text, times: 0 }
   }
-  for (;;) {
+  for (let ask = !c.receipt; ;) { // ask = send the nonce, otherwise follow the receipt
     let status = 0, body = {}, wait
     try {
       const signature = '0x' + Buffer.from(pair.sign(d10AgentClaimMessage(pair.address, c.nonce))).toString('hex')
-      const r = c.receipt
+      const r = !ask
         ? await fetch(`${FAUCET}/status`, { redirect: 'error', cache: 'no-store', headers: { authorization: `Bearer ${c.receipt}` }, signal: AbortSignal.timeout(60_000) })
         : await fetch(FAUCET, { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(120_000),
           body: JSON.stringify({ address: pair.address, nonce: c.nonce, signature, async: true }) })
@@ -129,18 +131,24 @@ async function claim(pair) {
     } catch (error) {
       body = { error: error?.message }
     }
-    if (status === 200 && body.success === true && body.amount > 0 && /^0x[0-9a-f]{64}$/i.test(body.txHash) && (!c.receipt || ['included', 'finalized'].includes(body.status))) {
+    if (status === 200 && body.success === true && body.amount > 0 && /^0x[0-9a-f]{64}$/i.test(body.txHash) && (ask || ['included', 'finalized'].includes(body.status))) {
       log('faucet: paid', body.amount, 'FLOP', body.txHash)
       return rmSync(CLAIM)
     }
-    say(`${c.receipt ? 'receipt' : 'claim'} ${status} ${body.status ?? body.reason ?? ''} ${body.error ?? ''}`)
+    say(ask ? 'claim' : 'receipt', `${status} ${body.status ?? body.reason ?? ''} ${body.error ?? ''}`)
     const no = status >= 400 && status < 500 && ![408, 425, 429].includes(status)
-    if (!c.receipt && status === 202 && /^0x[0-9a-f]{32}$/.test(body.receipt)) c = save({ ...c, receipt: body.receipt })
-    else if (c.receipt && no) c = save({ nonce: c.nonce }) // the faucet no longer takes this receipt: ask by nonce again
-    else if (no || (status === 502 && body.reason === 'transfer_failed') || (!c.receipt && body.reason === 'transfer_preparation_failed')) {
+    if (ask && status === 202 && /^0x[0-9a-f]{32}$/.test(body.receipt)) c = save({ nonce: c.nonce, receipt: body.receipt })
+    else if (!ask && status === 202 && c.refused) c = save({ nonce: c.nonce, receipt: c.receipt }) // still alive: forget the refusal
+    else if (!ask && no) c = save({ nonce: c.nonce }) // the faucet no longer takes this receipt: ask by nonce again
+    else if (no && c.receipt && !(Date.now() - c.refused > 86_400_000)) { // may be the daily cap, not the end of this grant: believe it after a day
+      if (!c.refused) c = save({ ...c, refused: Date.now() })
+    } else if (no || (status === 502 && body.reason === 'transfer_failed') || (ask && body.reason === 'transfer_preparation_failed')) {
       rmSync(CLAIM)
       throw new Error('the faucet refused this claim')
     }
+    const failed = !ask && status !== 202
+    ask = !c.receipt || failed
+    if (failed && ![429, 503].includes(status)) wait = 10 // the status page is down, the claim page is not
     await sleep((Math.max(wait ?? 30, 10) + Math.random() * 5) * 1000) // 10 s is the faucet's own limit per client
   }
 }
