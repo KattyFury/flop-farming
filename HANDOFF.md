@@ -32,7 +32,7 @@ Facts:
 - "would pass the lifetime budget" at the end of a session is normal: it stops the SDK from buying a second channel.
 - Proven: channel `0x4ed36646...0266`, 14 turns in 45 min, +0.328817 vouchers for 2.4165 FLOP. Wallet 2026-12-27 02:05 UTC: 3.179984 vouchers, 1.86 FLOP (too little for a session, waiting for the faucet).
 - Older wallet `5Cabp9Fg...bvnm` (~5 FLOP, 4.3 vouchers): key only on the laptop, `C:/Users/hieu/Code/.secrets/`.
-- Not verified: a real grant through the claim code (the nonce re-send of 2026-12-28 passes 16 scripted faucet answers, two Codex rounds, NOT on the VPS yet), the ack retry on a real 502.
+- Not verified: a real grant through the claim code (the nonce re-send of 2026-12-28 passes 16 scripted faucet answers, two Codex rounds, on the VPS since 07:54 UTC), the ack retry on a real 502.
 
 ## The product: FLOP Arena
 
@@ -58,7 +58,7 @@ Known issues: `judgeMiner` passes miners that leave most sessions open (e.g. `fl
 
 ## Next
 
-- Farm: put `farm/farm.mjs` of 2026-12-28 on the VPS (LF), `docker compose restart refill`, then `ssh vps "docker logs --tail 20 flop-farm-refill-1"` should show `faucet: paid`, then a session in `flop-farm-farm-1`.
+- Farm: confirm the first grant: `ssh vps "docker logs --tail 20 flop-farm-refill-1"` should show `faucet: paid`, then a session in `flop-farm-farm-1`.
 - Per-agent models: the app accepts only qwen/qwen3-8b (`server/flop.ts` MODEL, `miner-check.ts` MODEL_HASH). Map feed hashes to model names + live miners first, then get Hiếu's approval.
 - Update the VPS agent install: `app.tgz` into `/opt/arena-agent/app`, `docker compose build && docker compose up -d`.
 - When a cheap miner (~0.1 FLOP) serves again: `bun run scripts/flop-proof.ts` (real FLOP, cap 2), record cost per question here.
