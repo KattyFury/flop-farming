@@ -232,8 +232,8 @@ const history = new Map()
 async function rankMiners(api, maxFlop) {
   const [{ data }, head] = await Promise.all([json(`${INDEXER}/api/session-offers?limit=100`), api.rpc.chain.getHeader()])
   // An offer is signed for ~50 blocks and the SDK refuses one with 30 or fewer left; one that
-  // expires while the open is on its way still costs the fee (~1.17 FLOP), so take only new ones. The listing also shows used ones.
-  const fresh = data.filter((x) => x.model_slug === MODEL && x.endpoint && Number(x.offer.minEscrow) / 1e18 <= maxFlop && Number(x.offer.expiry) - head.number.toNumber() >= 45)
+  // expires while the open is on its way still costs the fee (~1.17 FLOP), so leave room for the opening (~6 blocks to sign, 16 to land). The listing also shows used ones.
+  const fresh = data.filter((x) => x.model_slug === MODEL && x.endpoint && Number(x.offer.minEscrow) / 1e18 <= maxFlop && Number(x.offer.expiry) - head.number.toNumber() >= 38)
   const used = await Promise.all(fresh.map((x) => api.query.computeChannel.usedOfferNonces(x.offer.miner, x.offer.nonce)))
   const offers = fresh.filter((x, i) => used[i].isNone)
   const rows = await Promise.all(offers.map(async (x) => {
@@ -261,9 +261,12 @@ async function pickMiner(api, maxFlop) {
       const miners = await rankMiners(api, maxFlop)
       // A slow look can leave an offer too old, so compare with the chain again.
       const head = miners.length ? (await api.rpc.chain.getHeader()).number.toNumber() : 0
-      const pick = miners.find((m) => m.expiry - head >= 40 && (Date.now() > end || m.rate * m.window * TARIFF >= GOOD))
+      const pick = miners.find((m) => m.expiry - head >= 36 && (Date.now() > end || m.rate * m.window * TARIFF >= GOOD))
       if (pick) return { ...pick, entry, identity }
-      if (late) throw new Error(`no reliable ${MODEL} miner takes ${maxFlop} FLOP or less right now`)
+      if (late) {
+        log(`no reliable ${MODEL} miner takes ${maxFlop} FLOP or less right now`)
+        process.exit() // nothing was spent, so this is not a failure that makes loop.sh pause longer
+      }
     } catch (error) {
       if (late) throw error
     }

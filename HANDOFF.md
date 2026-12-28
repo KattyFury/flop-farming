@@ -24,7 +24,7 @@ Facts:
 - Live faucet state: `https://faucet.flop.network/limits`. `signingHeld: true` / `queue.accepting: false` flips on and off within a minute or two: just retry.
 - `refill` claims every grant the sessions earned until the wallet holds 50 FLOP (~19 sessions), so a closed faucet does not stop the farm.
 - After failed runs `loop.sh` pauses 2 min, doubling to ~2 h: a failed open costs its fee, and an empty wallet with nothing paid to miners gets no refill.
-- Offers are signed for ~50 blocks and the SDK refuses 30 or fewer left. `run` polls every 4 s (up to 20 min) for an unused one with >= 45 left (an older one expired on chain and lost a fee).
+- Offers are signed for ~50 blocks and the SDK refuses 30 or fewer left. `run` polls every 4 s (up to 20 min) for an unused one with >= 38 left (was 45: a ~10 s window that missed most offers). No miner in 30 min is not a failure, so no longer pause.
 - Opens land only in the last block of their era (765 of 765 on 2026-12-28), and only 55-60% land at all, whether the tip is 0.06 or 0.6 FLOP. Untipped ones never landed (from 2026-12-23). So `chainSubmitter` signs opens for 16 blocks with a fixed 0.1 tip: lands within 30 s or expires for free. The SDK default (64 blocks) outlives the offer: `OfferExpired` cost 1.33 FLOP on 2026-12-28.
 - Keep `walletEvidence` off: the SDK (0.18.0, same check in 0.19.0) freezes the journal on any tip.
 - The gateway catalog is slow or empty at times: the model entry is cached for a day in `.state/catalog.json`, stale copy used when the gateway fails.
