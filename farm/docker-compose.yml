@@ -19,6 +19,7 @@ services:
     logging:
       options: { max-size: 5m, max-file: "3" }
   # Claims every faucet grant the sessions have earned. A fresh process each time, so a dead connection cannot stop it.
+  # 143 = the time limit ended a claim that is still going: go on with it at once.
   refill:
     image: node:22-alpine
     init: true
@@ -28,7 +29,7 @@ services:
       - .:/app
     environment:
       FLOP_KEYS_FILE: /app/keys.env
-    command: sh -c 'while true; do timeout 14400 node farm.mjs refill; sleep 600; done'
+    command: sh -c 'while true; do timeout 14400 node farm.mjs refill; [ $$? -eq 143 ] || sleep 600; done'
     mem_limit: 384m
     restart: unless-stopped
     logging:

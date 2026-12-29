@@ -1,6 +1,6 @@
 # HANDOFF: flop-farming
 
-Current state, 2026-12-28. Repo = former `floplabs-arena` + `floplabs_guide` (in `technocore/`). The site arena.0xhieu.xyz, VPS folder and
+Current state, 2026-12-29. Repo = former `floplabs-arena` + `floplabs_guide` (in `technocore/`). The site arena.0xhieu.xyz, VPS folder and
 compose names did not change. Public repo.
 
 ## Voucher farming: `farm/`, runs 24/7 on the VPS
@@ -26,14 +26,16 @@ Facts:
 - After failed runs `loop.sh` pauses 2 min, doubling to ~2 h: a failed open costs its fee, and an empty wallet with nothing paid to miners gets no refill.
 - Offers are signed for ~50 blocks and the SDK refuses 30 or fewer left. `run` polls every 4 s (up to 20 min) for an unused one with >= 38 left (was 45: a ~10 s window that missed most offers). No miner in 30 min is not a failure, so no longer pause.
 - Opens land only in the last block of their era (765 of 765 on 2026-12-28), and only 55-60% land at all, whether the tip is 0.06 or 0.6 FLOP. Untipped ones never landed (from 2026-12-23). So `chainSubmitter` signs opens for 16 blocks with a fixed 0.1 tip: lands within 30 s or expires for free. The SDK default (64 blocks) outlives the offer: `OfferExpired` cost 1.33 FLOP on 2026-12-28.
-- Keep `walletEvidence` off: the SDK (0.18.0, same check in 0.19.0) freezes the journal on any tip.
+- Keep `walletEvidence` off: the SDK (seen in 0.18.0 and 0.19.0) freezes the journal on any tip.
 - The gateway catalog is slow or empty at times: the model entry is cached for a day in `.state/catalog.json`, stale copy used when the gateway fails.
 - A miner 5xx on `/session/turn`, `ack` or `checkpoint` ends the session; `recover` then settles the finished turns. Other failed turns wait for the refund.
 - "would pass the lifetime budget" at the end of a session is normal: it stops the SDK from buying a second channel.
 - Miner filter: at least 10 settled and timed-out <= 25% of settled among the last 100 channels. It was 10% until 2026-12-28 12:23 UTC, when none of the 5 miners seen passed (best: miner46, 21%).
 - Best session so far: 14 turns in 45 min, +0.328817 vouchers for 2.4165 FLOP (channel `0x4ed36646...0266`).
+- SDK 0.19.1 since 2026-12-29: `LongSession` repeats a close the miner answers with 503 or "still stopping" (0.18.0 gave the channel up).
+- Offers sampled 2026-12-29 04:27-04:31 UTC: most qwen3-14b ones ask 4.5 FLOP, few 1-1.25. The farm still pays at most 1.3 and waits for those.
 - Older wallet `5Cabp9Fg...bvnm`: 1.53 FLOP, 4.3 vouchers, key in `keys.env` `FLOP_TESTNET_KEYSTORE` / `_PASSWORD`. Hiếu approved one 3 FLOP top-up on 2026-12-28 (done); ask before another.
-- Not verified: a real grant through the claim code (passes 16 scripted faucet answers), the ack retry on a real 502, the farm changes made after the one Codex review of 2026-12-28.
+- Not verified: a paid session on SDK 0.19.1 (journal read, quote and runtime setup pass), a real grant through the claim code (passes 16 scripted faucet answers), the ack retry on a real 502, the farm changes made after the one Codex review of 2026-12-28.
 
 ## The product: FLOP Arena
 
@@ -59,7 +61,9 @@ Known issues: `judgeMiner` passes miners that leave most sessions open (e.g. `fl
 
 ## Next
 
-- Farm, 2026-12-28 13:44 UTC: opens work again (first one with the 16-block era, miner04). The miner timed out on turn 2, so that session paid only 0.047 vouchers for 2.52 FLOP (total 3.227358). No full session with the new code yet. Wallet 1.01 FLOP: waiting for the faucet (claim pending since 2026-12-27, 502/503).
+- Farm, 2026-12-29 04:33 UTC: wallet 1.01 FLOP, 3.227358 vouchers, idle until the faucet pays. The claim is accepted (202 on 2026-12-28 11:10 and 11:48 UTC) and
+  its receipt still answers `grant_pending` between the 502/503s; the faucet had ~1,940 pending grants. Nothing to fix on our side.
+- First session after the grant: check that it opens and settles on SDK 0.19.1.
 - Confirm the first grant: `ssh vps "docker logs --tail 20 flop-farm-refill-1"` should show `faucet: paid`, then a session in `flop-farm-farm-1`.
 - Per-agent models: the app accepts only qwen/qwen3-8b (`server/flop.ts` MODEL, `miner-check.ts` MODEL_HASH). Map feed hashes to model names + live miners first, then get Hiếu's approval.
 - Update the VPS agent install: `app.tgz` into `/opt/arena-agent/app`, `docker compose build && docker compose up -d`.
